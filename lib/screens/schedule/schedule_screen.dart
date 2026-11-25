@@ -194,6 +194,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     });
   }
 
+  /// generate: 지금 블록을 버리고 랜덤 계획으로 채운다. 저장은 따로 누른다.
+  void _generate() {
+    final characters = _characterToBuild.keys.toList();
+    if (characters.isEmpty) {
+      _snack('빌드 매핑된 캐릭터가 없어 생성할 수 없다');
+      return;
+    }
+    setState(() {
+      _plan = generateRandomPlan(
+        start: _plan.start,
+        characters: characters,
+        builds: _characterToBuild,
+        skips: _skipByCharacter,
+      );
+      _dirty = true;
+    });
+  }
+
   void _setCharacter(ScheduleBlock block, String character) {
     block.character = character;
     block.build = _characterToBuild[character] ?? '';
@@ -663,20 +681,47 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            height: 44,
-            width: double.infinity,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _dirty ? _button : Colors.grey[400],
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: Material(
+                    color: _panel,
+                    borderRadius: BorderRadius.circular(6),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: _busy ? null : _generate,
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.shuffle, size: 18),
+                          SizedBox(width: 6),
+                          Text('랜덤 생성', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              onPressed: _busy ? null : _save,
-              child: Text(
-                _dirty ? '저장' : '저장됨',
-                style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w500),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _dirty ? _button : Colors.grey[400],
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                    ),
+                    onPressed: _busy ? null : _save,
+                    child: Text(
+                      _dirty ? '저장' : '저장됨',
+                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),

@@ -1,6 +1,8 @@
 /// 스케줄 계획·상태 모델. 키 이름은 프록시(weeing-proxy utils/schedule/router.py)가 받고 주는 그대로라 바꾸면 안 된다.
 library;
 
+import 'dart:math';
+
 /// 블록 하나. 로그인(계정) → 사이클(캐릭터·빌드·사이클 수·끈 단계) → 로그아웃 순으로 쌓고, 사이에 대기(N분 또는 HH:MM 까지)를 둘 수 있다.
 class ScheduleBlock {
   static const login = 'login';
@@ -127,6 +129,53 @@ class SchedulePlan {
     final m = clock % 60;
     return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
   }
+}
+
+/// generate 버튼. 뼈대는 `로그인(캐릭1)? - [사이클(캐릭1) - 로그아웃 - 로그인(캐릭2) - 사이클(캐릭2)] - 로그아웃?` 이고
+/// 대괄호 안은 필수, 양끝은 있어도 없어도 된다(각 50%). 단계 사이마다 50% 로 대기(5~30분, 5분 단위)를 끼운다.
+/// 캐릭터 둘은 [characters] 에서 섞어 뽑는다. 하나뿐이면 뼈대가 `[사이클(캐릭1)]` 이 된다.
+/// 시작 시각은 건드리지 않는다. [random] 은 테스트에서 시드를 주려고 둔다.
+SchedulePlan generateRandomPlan({
+  required String start,
+  required List<String> characters,
+  required Map<String, String> builds,
+  Map<String, List<String>> skips = const {},
+  int cycles = 10,
+  Random? random,
+}) {
+  final rnd = random ?? Random();
+  if (characters.isEmpty) return SchedulePlan(start: start);
+  final picked = List<String>.from(characters)..shuffle(rnd);
+  final c1 = picked[0];
+  final c2 = picked.length > 1 ? picked[1] : null;
+
+  ScheduleBlock cycleOf(String c) => ScheduleBlock(
+        type: ScheduleBlock.cycle,
+        character: c,
+        build: builds[c] ?? '',
+        cycles: cycles,
+        skip: List<String>.from(skips[c] ?? const []),
+      );
+
+  final steps = <ScheduleBlock>[
+    if (rnd.nextBool()) ScheduleBlock(type: ScheduleBlock.login, account: c1),
+    cycleOf(c1),
+    if (c2 != null) ...[
+      ScheduleBlock(type: ScheduleBlock.logout),
+      ScheduleBlock(type: ScheduleBlock.login, account: c2),
+      cycleOf(c2),
+    ],
+    if (rnd.nextBool()) ScheduleBlock(type: ScheduleBlock.logout),
+  ];
+
+  final blocks = <ScheduleBlock>[];
+  for (var i = 0; i < steps.length; i++) {
+    blocks.add(steps[i]);
+    if (i < steps.length - 1 && rnd.nextBool()) {
+      blocks.add(ScheduleBlock(type: ScheduleBlock.wait, minutes: 5 * (1 + rnd.nextInt(6))));
+    }
+  }
+  return SchedulePlan(start: start, blocks: blocks);
 }
 
 /// GET /schedule/plan/{device} 응답.

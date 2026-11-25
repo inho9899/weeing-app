@@ -44,6 +44,12 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('5'), findsNothing);
 
+    // 캐릭터 매핑이 없으면 생성 대신 안내만
+    await tester.tap(find.text('랜덤 생성'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('빌드 매핑된 캐릭터가 없어 생성할 수 없다'), findsOneWidget);
+
     // 주기 타이머를 끝내려고 화면을 내린다
     await tester.pumpWidget(const SizedBox());
   });
