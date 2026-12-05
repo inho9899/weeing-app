@@ -5,6 +5,9 @@ class LobbyWebRTCView extends StatelessWidget {
   final RTCVideoRenderer renderer;
   final bool connected;
 
+  /// 영상의 가로:세로. 칸을 영상과 같은 비율로 잡아야 Cover 로 채워도 잘리지 않는다.
+  final double aspectRatio;
+
   /// 영상이 안 나올 때 오버레이에 보여줄 상태 ("연결 중", "재연결 중 (n)" 등).
   final String status;
   final double scale;
@@ -14,6 +17,7 @@ class LobbyWebRTCView extends StatelessWidget {
     super.key,
     required this.renderer,
     required this.connected,
+    required this.aspectRatio,
     this.status = '',
     required this.scale,
     required this.offset,
@@ -27,7 +31,7 @@ class LobbyWebRTCView extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
       ),
       child: AspectRatio(
-        aspectRatio: 16 / 9,
+        aspectRatio: aspectRatio,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(8),
           child: Stack(

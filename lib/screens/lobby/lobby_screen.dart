@@ -125,9 +125,17 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   Offset _streamOffset = Offset.zero;
   Size _streamViewSize = const Size(400, 225); // 16:9 기본값
 
-  // 스트리머 캡처 영역 오프셋 (streaming/main.py POST /streamer/start 기본값 x=0,y=30 과 고정 동일)
-  static const int _captureOffsetX = 0;
-  static const int _captureOffsetY = 30;
+  // 스트리머 캡처 영역의 왼쪽 위 (PC 화면 좌표). 영상 좌표에 더해 마우스 위치를 만든다.
+  // 영상이 나오면 스트리머 /streamer/info 에서 읽는다 — 지금 기본은 게임 창 제목줄까지 보내는 (0, 0),
+  // 예전 스트리머는 제목줄을 뺀 (0, 30)이다 (건의 #3: 앱에서 창 닫기)
+  int _captureX = 0;
+  int _captureY = 0;
+
+  /// 영상의 가로:세로. 제목줄까지 보내면 16:9 가 아니라(1366x798) 16:9 칸에 꽉 채우면 위아래가 잘린다.
+  double get _videoAspect {
+    final w = _renderer.value.width, h = _renderer.value.height;
+    return w > 0 && h > 0 ? w / h : 16 / 9;
+  }
 
   // ===== Wheel controllers =====
   late FixedExtentScrollController _cycleCtrl;
@@ -206,6 +214,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
     // 첫 프레임 이벤트를 못 받는 경우 대비 — 영상 크기가 잡혔으면 프레임이 온 것.
     _renderer.onResize = () {
       if (_renderer.value.width > 0) _onFirstFrame();
+      if (mounted) setState(() {}); // 영상 비율대로 칸을 다시 잡는다
     };
     _renderer.initialize().then((_) {
       if (mounted) _connectWebRTC();
@@ -512,6 +521,14 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
       _firstFrame = true;
       _webrtcStatus = '';
     });
+    _loadCaptureOrigin();
+  }
+
+  Future<void> _loadCaptureOrigin() async {
+    final origin = await _api.fetchCaptureOrigin();
+    if (!mounted || origin == null) return;
+    _captureX = origin.x;
+    _captureY = origin.y;
   }
 
   /// 메시지를 도착 순서대로 하나씩 처리하도록 큐에 넣는다.
@@ -1010,8 +1027,8 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
 
     final nx = (streamPt.dx / viewWidth).clamp(0.0, 1.0);
     final ny = (streamPt.dy / viewHeight).clamp(0.0, 1.0);
-    final x = (nx * sw).round() + _captureOffsetX;
-    final y = (ny * sh).round() + _captureOffsetY;
+    final x = (nx * sw).round() + _captureX;
+    final y = (ny * sh).round() + _captureY;
 
     if (clickButton != null) {
       unawaited(_input.click(clickButton, x: x, y: y));
@@ -1024,7 +1041,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
     return LayoutBuilder(
       builder: (context, constraints) {
         final viewWidth = constraints.maxWidth;
-        final viewHeight = viewWidth * 9 / 16;
+        final viewHeight = viewWidth / _videoAspect;
         
         // 스트림 뷰 사이즈 업데이트 (MouseMode에서 사용)
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1058,6 +1075,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
           },
           child: LobbyWebRTCView(
             renderer: _renderer,
+            aspectRatio: _videoAspect,
             connected: _webrtcConnected && _firstFrame,
             status: _webrtcStatus,
             scale: _streamScale,
@@ -1279,6 +1297,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
           const SizedBox(height: 8),
           LobbyWebRTCView(
             renderer: _renderer,
+            aspectRatio: _videoAspect,
             connected: _webrtcConnected && _firstFrame,
             status: _webrtcStatus,
             scale: _streamScale,

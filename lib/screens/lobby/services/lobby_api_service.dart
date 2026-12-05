@@ -145,6 +145,21 @@ class LobbyApiService {
     }
   }
 
+  // ── streaming ──
+
+  /// 스트리머가 캡처하는 영역의 왼쪽 위 (PC 화면 좌표) — streaming /streamer/info 의 x, y.
+  /// 서비스 이름 'streaning' 은 .env 키(streaning_API_PORT)의 철자 그대로다. 못 읽으면 null.
+  Future<({int x, int y})?> fetchCaptureOrigin() async {
+    try {
+      final res = await Gateway.call(ip, 'streaning/streamer/info', method: 'GET');
+      final resp = Gateway.unwrap(res);
+      if (resp is Map && resp['x'] is num && resp['y'] is num) {
+        return (x: (resp['x'] as num).toInt(), y: (resp['y'] as num).toInt());
+      }
+    } catch (_) {}
+    return null;
+  }
+
   // ── subAction ──
 
   /// 문자열을 대상 PC에 그대로 타이핑시킨다 (subAction `/input/sequence`).
