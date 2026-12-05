@@ -196,6 +196,119 @@ class Gateway {
     }
   }
 
+  /// PC 목록 [{device_id, ip, name}] — 폰·웹이 같이 쓰는 원본(프록시 devices 표).
+  /// 네트워크 실패면 null(로컬 캐시로 폴백하라는 신호).
+  static Future<List<Map<String, String>>?> fetchDevices() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$cloudflareBase/message/devices'))
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode != 200) return null;
+      return _deviceList(unwrap(res));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 폰에 있던 PC 목록을 올린다. 프록시에 없는 PC 만 추가되고, 있는 PC 는 IP 가 비었을 때만 채워진다.
+  /// 성공하면 합쳐진 목록, 실패하면 null.
+  static Future<List<Map<String, String>>?> importDevices(List<Map<String, String>> devices) async {
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$cloudflareBase/message/devices/import'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'devices': devices}),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return null;
+      return _deviceList(unwrap(res));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static List<Map<String, String>> _deviceList(dynamic resp) {
+    if (resp is! List) return [];
+    return [
+      for (final d in resp)
+        if (d is Map)
+          {
+            'device_id': '${d['device_id'] ?? ''}',
+            'ip': '${d['ip'] ?? ''}',
+            'name': '${d['name'] ?? ''}',
+          },
+    ];
+  }
+
+  /// 알림 받을 폰으로 등록한다. 앱이 켜질 때마다 부른다 — 다른 폰이 추가한 PC 의 알림도 받으려면
+  /// PC 를 직접 추가하지 않았어도 토큰이 프록시에 있어야 한다.
+  static Future<void> registerFcmToken(String fcmToken) async {
+    if (fcmToken.isEmpty) return;
+    try {
+      await http
+          .post(
+            Uri.parse('$cloudflareBase/message/tokens'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'token': fcmToken}),
+          )
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {}
+  }
+
+  /// 캐릭터 → 끈 준비·정리 단계 (프록시 run_skips). 실패하면 null.
+  static Future<Map<String, List<String>>?> fetchRunSkips() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$cloudflareBase/scheduler/run_skip'))
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode != 200) return null;
+      return _skipMap(unwrap(res));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> saveRunSkip(String character, List<String> steps) async {
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$cloudflareBase/scheduler/run_skip'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'char_name': character, 'steps': steps}),
+          )
+          .timeout(const Duration(seconds: 5));
+      return res.statusCode == 200 && unwrap(res) == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 폰에 있던 끈 단계를 올린다. 프록시에 없는 캐릭터만 들어간다. 실패하면 null.
+  static Future<Map<String, List<String>>?> importRunSkips(Map<String, List<String>> skips) async {
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$cloudflareBase/scheduler/run_skip/import'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'skips': skips}),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return null;
+      return _skipMap(unwrap(res));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Map<String, List<String>> _skipMap(dynamic resp) {
+    if (resp is! Map) return {};
+    return {
+      for (final e in resp.entries)
+        if (e.value is List) '${e.key}': [for (final s in e.value as List) '$s'],
+    };
+  }
+
   /// PC 추가 핸드셰이크: app → cloudflare → pc 흐름의 진입점.
   ///
   /// app 은 (ip, 명칭)만 보낸다. cloudflare 가 그 ip 의 PC(alarmHandler)에

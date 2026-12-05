@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'package:weeing_app/gateway/gateway.dart';
+import 'package:weeing_app/utils/run_skips.dart';
 import 'widgets/lobby_header.dart';
 import 'widgets/lobby_webrtc_view.dart';
 import 'widgets/lobby_controls.dart';
@@ -112,7 +112,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   // 폴백을 보류한다.
   bool _characterMappingLoaded = false;
 
-  // 캐릭터명 : 끈 준비·정리 단계 키 목록. 이 폰에만 저장한다 (SharedPreferences 'run_skip').
+  // 캐릭터명 : 끈 준비·정리 단계 키 목록. 원본은 프록시(RunSkips), 폰에는 캐시만 둔다.
   Map<String, List<String>> _skipByCharacter = {};
 
   Timer? _pollTimer;      // cycle 폴링 (1초)
@@ -172,19 +172,9 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   List<String> get _currentSkip => _skipByCharacter[_selectedCharacter] ?? const [];
 
   Future<void> _loadRunSkips() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('run_skip');
-    if (raw == null || !mounted) return;
-    try {
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      setState(() {
-        _skipByCharacter = {
-          for (final e in decoded.entries) e.key: List<String>.from(e.value as List),
-        };
-      });
-    } catch (_) {
-      // 깨진 값이면 모두 켠 상태로 시작한다
-    }
+    final skips = await RunSkips.load();
+    if (!mounted) return;
+    setState(() => _skipByCharacter = skips);
   }
 
   Future<void> _openRunOptions() {
@@ -195,8 +185,10 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
       skip: _currentSkip,
       onChanged: (skip) async {
         setState(() => _skipByCharacter[character] = skip);
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('run_skip', jsonEncode(_skipByCharacter));
+        final messenger = ScaffoldMessenger.of(context);
+        if (!await RunSkips.save(_skipByCharacter, character)) {
+          messenger.showSnackBar(const SnackBar(content: Text('단계 설정을 서버에 저장하지 못했습니다. 네트워크 확인 후 다시 바꿔주세요.')));
+        }
       },
     );
   }

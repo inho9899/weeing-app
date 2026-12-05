@@ -1,10 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:weeing_app/gateway/gateway.dart';
+import 'package:weeing_app/utils/run_skips.dart';
 import 'package:weeing_app/screens/lobby/services/lobby_api_service.dart';
 import 'package:weeing_app/screens/lobby/widgets/run_options_sheet.dart';
 import 'models/schedule_plan.dart';
@@ -14,7 +13,7 @@ import 'services/schedule_api_service.dart';
 ///
 /// 계획은 프록시에 저장되고 실행도 프록시가 한다 — 이 화면은 계획을 고치고 진행 상태를 볼 뿐이다.
 /// 계정 목록은 그 PC(subAction macros)에서, 캐릭터·빌드는 빌드 매핑에서, 끈 단계는 로비와 같은
-/// 이 폰의 저장값(run_skip)에서 가져와 블록에 복사한다.
+/// 프록시 값(RunSkips)에서 가져와 블록에 복사한다.
 class ScheduleScreen extends StatefulWidget {
   final String ip;
 
@@ -74,7 +73,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       for (final name in names)
         if ((remoteMapping[name] ?? const <String>[]).isNotEmpty) name: remoteMapping[name]!,
     };
-    final skips = await _loadRunSkips();
+    final skips = await RunSkips.load();
     final status = await ScheduleApi.fetchStatus(widget.deviceKey);
 
     if (!mounted) return;
@@ -87,18 +86,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       _status = status;
       _loaded = true;
     });
-  }
-
-  Future<Map<String, List<String>>> _loadRunSkips() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString('run_skip');
-      if (raw == null) return {};
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      return {for (final e in decoded.entries) e.key: List<String>.from(e.value as List)};
-    } catch (_) {
-      return {};
-    }
   }
 
   Future<void> _refreshStatus() async {

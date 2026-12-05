@@ -7,6 +7,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:weeing_app/gateway/gateway.dart';
 import '../../utils/alert_notifications.dart';
 import '../../utils/app_update.dart';
+import '../../utils/run_skips.dart';
 import '../setup/server_setup_screen.dart';
 import 'models/device_info.dart';
 import 'widgets/device_row.dart';
@@ -15,6 +16,9 @@ import 'widgets/rename_device_dialog.dart';
 import 'widgets/build_mapping_dialog.dart';
 
 const String backgroundTaskKey = 'device_status_check';
+
+/// 폰의 PC 목록·끈 단계를 올린 서버 주소. 주소가 바뀌면 그 서버에 다시 올린다.
+const String _importedKey = 'proxy_imported_base';
 
 class ConfigScreen extends StatefulWidget {
   final String fcmToken;
@@ -40,7 +44,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
   void initState() {
     super.initState();
     _initNotifications();
-    _loadDevices();
+    _loadDevices().then((_) => _syncWithProxy());
     _bootstrapBuildMappings();
     AppUpdate.versionLabel().then((label) {
       if (mounted) setState(() => _versionLabel = label);
@@ -117,6 +121,47 @@ class _ConfigScreenState extends State<ConfigScreen> {
     setState(() {
       _devices.clear();
       _devices.addAll(loaded);
+    });
+    await _saveDevices();
+    _refreshAllStatuses();
+  }
+
+  /// PC 목록·끈 단계의 원본은 프록시다 (2026-12-05). 폰에 있던 값은 서버마다 처음 한 번 올리고,
+  /// 그 뒤로는 프록시 목록으로 화면과 캐시를 맞춘다 — 다른 폰이나 웹에서 바꾼 것도 보인다.
+  /// 처음 올리기: device_id 가 없는 옛 기기는 핸드셰이크로 받아 오고, 하나라도 실패하면(PC 꺼짐 등)
+  /// 표시를 남기지 않아 다음에 다시 올린다. 그동안 그 기기는 목록 뒤에 붙여 계속 보여 준다.
+  Future<void> _syncWithProxy() async {
+    Gateway.registerFcmToken(widget.fcmToken);
+
+    final prefs = await SharedPreferences.getInstance();
+    final base = Gateway.cloudflareBase;
+    final pending = <DeviceInfo>[];
+    if (prefs.getString(_importedKey) != base) {
+      final upload = <Map<String, String>>[];
+      for (final d in List<DeviceInfo>.from(_devices)) {
+        final id = d.deviceId ?? await Gateway.registerDeviceName(d.ip, d.name, widget.fcmToken);
+        if (id == null) {
+          pending.add(d);
+          continue;
+        }
+        upload.add({'device_id': id, 'ip': d.ip, 'name': d.name});
+      }
+      final devicesOk = await Gateway.importDevices(upload) != null;
+      final skipsOk = await Gateway.importRunSkips(RunSkips.readCache(prefs)) != null;
+      if (devicesOk && skipsOk && pending.isEmpty) {
+        await prefs.setString(_importedKey, base);
+      }
+    }
+
+    final remote = await Gateway.fetchDevices();
+    if (remote == null || !mounted) return;
+    setState(() {
+      _devices
+        ..clear()
+        ..addAll([
+          for (final d in remote) DeviceInfo(ip: d['ip']!, name: d['name'], deviceId: d['device_id']),
+          ...pending,
+        ]);
     });
     await _saveDevices();
     _refreshAllStatuses();
@@ -253,6 +298,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
       _buildMappings = {};
     });
     await _loadDevices();
+    await _syncWithProxy();
     await _bootstrapBuildMappings();
   }
 
