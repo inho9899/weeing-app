@@ -12,6 +12,7 @@ import 'widgets/lobby_controls.dart';
 import 'widgets/cycle_control.dart';
 import 'widgets/start_time_control.dart';
 import 'widgets/mouse_mode.dart';
+import 'widgets/keyboard_mode.dart';
 import 'widgets/run_options_sheet.dart';
 import 'widgets/schedule_strip.dart';
 import 'package:weeing_app/screens/schedule/models/schedule_plan.dart';
@@ -142,8 +143,9 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   late FixedExtentScrollController _hourCtrl;
   late FixedExtentScrollController _minCtrl;
 
-  // ===== Trackpad mode =====
-  bool _trackpadMode = false;
+  // ===== 입력 모드 — 아래 버튼을 누를 때마다 노말 → 트랙패드 → 키보드 순서로 바뀐다 (건의 #13) =====
+  _InputMode _inputMode = _InputMode.normal;
+  bool get _trackpadMode => _inputMode == _InputMode.trackpad;
 
   String get _hostText => widget.ip;
 
@@ -1249,13 +1251,13 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
       child: GestureDetector(
         onTap: () {
           setState(() {
-            _trackpadMode = !_trackpadMode;
+            _inputMode = _InputMode.values[(_inputMode.index + 1) % _InputMode.values.length];
             _streamScale = 1.0;
             _streamOffset = Offset.zero;
           });
           widget.onTrackpadModeChanged?.call(_trackpadMode);
 
-          if (!_trackpadMode) {
+          if (_inputMode == _InputMode.normal) {
             _initialStatusFetched = false;
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (_cycleCtrl.hasClients) {
@@ -1273,11 +1275,15 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: _trackpadMode ? Colors.blueAccent : Colors.pinkAccent,
+            color: switch (_inputMode) {
+              _InputMode.normal => Colors.pinkAccent,
+              _InputMode.trackpad => Colors.blueAccent,
+              _InputMode.keyboard => Colors.teal,
+            },
             shape: BoxShape.circle,
           ),
-          child: const Icon(
-            Icons.error_outline,
+          child: Icon(
+            _inputMode == _InputMode.keyboard ? Icons.keyboard : Icons.error_outline,
             color: Colors.white,
             size: 30,
           ),
@@ -1383,6 +1389,26 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// 키보드 모드 화면 — 트랙패드 모드와 같은 배치에 트랙패드 자리만 키보드다.
+  /// 영상 터치(탭=마우스 이동, 길게=우클릭)는 그대로라 제목줄의 창 닫기 X 도 누를 수 있다.
+  Widget _buildKeyboardLayout() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LobbyHeader(hostText: _hostText, onInfoTap: _openInfoSheet),
+          const SizedBox(height: 8),
+          _buildTouchableStreamView(),
+          const SizedBox(height: 12),
+          Expanded(child: KeyboardMode(input: _input)),
+          const SizedBox(height: 12),
+          _buildToggleButton(),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const bgColor = Color(0xFFF3F3F5);
@@ -1393,10 +1419,16 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
-            child: _trackpadMode ? _buildTrackpadLayout() : _buildNormalLayout(),
+            child: switch (_inputMode) {
+              _InputMode.normal => _buildNormalLayout(),
+              _InputMode.trackpad => _buildTrackpadLayout(),
+              _InputMode.keyboard => _buildKeyboardLayout(),
+            },
           ),
         ),
       ),
     );
   }
 }
+
+enum _InputMode { normal, trackpad, keyboard }
