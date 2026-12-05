@@ -951,6 +951,28 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
     _fetchCycleAndBuild();
   }
 
+  /// 잘못 누르면 사냥이 끝나므로 확인을 받는다. 결과(마을 도착 여부)는 PC 가 디스코드 알림으로 보낸다.
+  Future<void> _handleEscape() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('긴급탈출'),
+        content: const Text('키를 모두 떼고 마을로 이동한 뒤 사냥을 끝냅니다.\n진행 중인 스케줄도 중단됩니다.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('취소')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('탈출')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final accepted = await _api.escape();
+    messenger.showSnackBar(SnackBar(
+      content: Text(accepted ? '긴급탈출 시작 — 마을 도착은 알림으로 옵니다' : '긴급탈출 거절됨 (실행 중이 아니거나 거탐 처리 중)'),
+    ));
+    _fetchCycleAndBuild();
+  }
+
   void _onHourChanged(int newVal) {
     if (newVal == _startHour) return;
     setState(() => _startHour = newVal);
@@ -1290,6 +1312,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
                 : '꺼짐: ${runStepLabels(_currentSkip).join(', ')}',
             onStart: _handleStart,
             onPause: _handlePause,
+            onEscape: _handleEscape,
             cycle: CycleControl(
               value: _cycle,
               controller: _cycleCtrl,

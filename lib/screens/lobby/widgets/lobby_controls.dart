@@ -6,6 +6,9 @@ class LobbyControls extends StatelessWidget {
   final ValueChanged<String?> onMapChanged;
   final VoidCallback onStart;
   final VoidCallback onPause;
+
+  /// 긴급탈출(마을로 가고 사냥 종료). 확인 창은 부르는 쪽이 띄운다.
+  final VoidCallback onEscape;
   final Widget cycle;
   final Widget startTime;
 
@@ -31,6 +34,7 @@ class LobbyControls extends StatelessWidget {
     required this.onMapChanged,
     required this.onStart,
     required this.onPause,
+    required this.onEscape,
     required this.cycle,
     required this.startTime,
     this.itemLabels,
@@ -81,6 +85,14 @@ class LobbyControls extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: _greyButton(label: 'Pause', onTap: onPause),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _greyButton(
+                label: 'Escape',
+                onTap: onEscape,
+                color: const Color(0xFFB23B3B),   // 사냥을 끝내는 버튼이라 다른 둘과 구분한다
+              ),
             ),
           ],
         ),
@@ -137,12 +149,13 @@ class LobbyControls extends StatelessWidget {
   Widget _greyButton({
     required String label,
     required VoidCallback onTap,
+    Color color = const Color(0xFF757575),
   }) {
     return SizedBox(
       height: 44,
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF757575),
+          backgroundColor: color,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(6),
           ),

@@ -121,6 +121,17 @@ class LobbyApiService {
     }
   }
 
+  /// 긴급탈출 — 키를 다 떼고 마을로 간 뒤 사냥을 끝낸다. 실행 중인 빌드가 없거나
+  /// 거탐 등 다른 인터럽트를 처리 중이면 PC 가 거절한다(false).
+  Future<bool> escape() async {
+    try {
+      final res = await Gateway.call(ip, 'mainAction/weeing/escape', method: 'POST');
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// 현재 실행 중인 빌드명. gateway.py get_running_build → mainAction /weeing/running_build.
   /// 실행 중이 아니면(resp == -1) null.
   Future<String?> fetchRunningBuild() async {
