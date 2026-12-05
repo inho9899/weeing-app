@@ -84,6 +84,9 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   DateTime? _connectingSince; // null = 스트리머 재접속 대기 중 (시한 없음)
   DateTime? _connectedAt;
   DateTime? _disconnectedAt;
+  // 앱이 백그라운드(paused)인 동안 true. 데이터를 아끼려고 그동안은 세션을 닫아 두고
+  // 아무 데서도 새로 열지 않는다 (_connectWebRTC 가 막는다).
+  bool _paused = false;
 
   // ===== API Service =====
   late final LobbyApiService _api;
@@ -272,9 +275,12 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    // 백그라운드(paused)로 갈 때는 아무것도 하지 않는다 — 그동안 끊겼으면
-    // 점검기/ws onDone 이 잡거나 여기 resumed 에서 복구한다.
-    if (state == AppLifecycleState.resumed) {
+    // 백그라운드(paused)로 가면 영상을 끊는다 — 화면이 안 보이는데 계속 받으면 데이터만 쓴다.
+    // inactive(알림창 내리기 등)에서는 끊지 않는다.
+    if (state == AppLifecycleState.paused) {
+      _pauseWebRTC();
+    } else if (state == AppLifecycleState.resumed) {
+      _paused = false;
       _resumeWebRTC();
       _syncTime();  // 화면 켤 때 시간 동기화
     }
@@ -287,7 +293,9 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   /// 초기화 완료)의 접속과 겹쳐 receiver join 이 수백 ms 간격으로 두 번 나갔고,
   /// 스트리머는 그 연속 인계에서 멈췄다.
   void _resumeWebRTC() {
-    if (_session == 0) return; // 첫 접속은 initState(렌더러 초기화 뒤)가 한다
+    // 렌더러 초기화가 아직이면 끝날 때 initState 가 붙는다. 초기화가 백그라운드 동안
+    // 끝났으면 그때 _connectWebRTC 가 막혔으므로 아래에서 붙는다.
+    if (_renderer.textureId == null) return;
     if (_webrtcConnected && _firstFrame) return;
     if (_reconnectTimer?.isActive ?? false) {
       // 백오프 대기 중이면 기다리지 말고 지금 붙는다 (세션은 이미 닫혀 있다).
@@ -301,6 +309,18 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
     }
     // 진행 중인 세션은 점검기에 맡긴다. 백그라운드 동안 시한이 지났으면 바로 걸린다.
     _checkWebRTCHealth(_session);
+  }
+
+  /// 백그라운드로 갈 때 세션을 닫는다 (스트리머에 leave 를 보낸다). 복귀하면
+  /// _resumeWebRTC 가 ws 가 없는 걸 보고 새로 붙는다.
+  void _pauseWebRTC() {
+    _paused = true;
+    _session++; // 닫는 세션의 남은 콜백은 전부 무시된다
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _retryCount = 0; // 복귀 접속은 실패해서 다시 붙는 게 아니다 — 백오프 처음부터
+    unawaited(_closeSession());
+    debugPrint('WebRTC: app paused, session closed');
   }
 
   @override
@@ -339,6 +359,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   /// 시그널링 접속 + join. WebRTC 세션을 여는 곳은 여기 하나뿐이다 (initState,
   /// 재접속 타이머, 앱 복귀). 이전 세션(ws + pc + 데이터 채널)을 다 닫고 연다.
   Future<void> _connectWebRTC() async {
+    if (_paused) return; // 백그라운드 동안은 열지 않는다 — 복귀하면 _resumeWebRTC 가 연다
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     final gen = ++_session;
