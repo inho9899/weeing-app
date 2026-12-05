@@ -26,14 +26,12 @@ class LobbyWebRTCView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: Colors.black,
-        borderRadius: BorderRadius.circular(8),
-      ),
+      color: Colors.black,
       child: AspectRatio(
         aspectRatio: aspectRatio,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+        // 모서리를 둥글게 깎지 않는다 — 깎으면 영상 네 귀퉁이(제목줄의 창 닫기 X 등)가 가려진다.
+        // 확대한 영상이 칸 밖으로 넘치지 않게 자르기만 한다
+        child: ClipRect(
           child: Stack(
             fit: StackFit.expand,
             children: [
