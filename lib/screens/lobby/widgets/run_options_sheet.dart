@@ -10,7 +10,7 @@ const runStepGroups = <String, Map<String, String>>{
     'luna_petite': '루나 쁘띠 펫 확인',
     'arcane_quest': '일퀘 (아케인리버)',
     'daily_quest': '일퀘 (그란디스)',
-    'doping': '도핑',
+    'doping': '재획비 자동구매',
     'artifact': '아티팩트 연장',
     'union_wealth': '유니온의 부',
   },
