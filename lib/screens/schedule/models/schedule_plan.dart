@@ -134,11 +134,12 @@ class SchedulePlan {
 /// generate 버튼. 뼈대는 `로그인(캐릭1)? - [사이클(캐릭1) - 로그아웃 - 로그인(캐릭2) - 사이클(캐릭2)] - 로그아웃?` 이고
 /// 대괄호 안은 필수, 양끝은 있어도 없어도 된다(각 50%). 단계 사이마다 50% 로 대기(5~30분, 5분 단위)를 끼운다.
 /// 캐릭터 둘은 [characters] 에서 섞어 뽑는다. 하나뿐이면 뼈대가 `[사이클(캐릭1)]` 이 된다.
+/// 빌드는 그 캐릭터에 걸린 빌드([builds]) 중 하나를 뽑는다.
 /// 시작 시각은 건드리지 않는다. [random] 은 테스트에서 시드를 주려고 둔다.
 SchedulePlan generateRandomPlan({
   required String start,
   required List<String> characters,
-  required Map<String, String> builds,
+  required Map<String, List<String>> builds,
   Map<String, List<String>> skips = const {},
   int cycles = 10,
   Random? random,
@@ -149,10 +150,16 @@ SchedulePlan generateRandomPlan({
   final c1 = picked[0];
   final c2 = picked.length > 1 ? picked[1] : null;
 
+  String buildOf(String c) {
+    final list = builds[c] ?? const <String>[];
+    if (list.isEmpty) return '';
+    return list.length == 1 ? list.single : list[rnd.nextInt(list.length)];
+  }
+
   ScheduleBlock cycleOf(String c) => ScheduleBlock(
         type: ScheduleBlock.cycle,
         character: c,
-        build: builds[c] ?? '',
+        build: buildOf(c),
         cycles: cycles,
         skip: List<String>.from(skips[c] ?? const []),
       );

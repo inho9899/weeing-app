@@ -26,7 +26,7 @@ class ConfigScreen extends StatefulWidget {
 
 class _ConfigScreenState extends State<ConfigScreen> {
   final List<DeviceInfo> _devices = [];
-  Map<String, String> _buildMappings = {};
+  Map<String, List<String>> _buildMappings = {};
   String _versionLabel = '';
 
   Timer? _pollTimer;
@@ -130,22 +130,15 @@ class _ConfigScreenState extends State<ConfigScreen> {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is Map) {
-        final nextMappings = <String, String>{};
+        // 캐시는 캐릭터→빌드 목록이다. 빌드를 하나만 걸던 옛 캐시는 문자열(또는 {build: ...})이라 목록 하나로 읽는다
+        final nextMappings = <String, List<String>>{};
         for (final entry in decoded.entries) {
           final value = entry.value;
-          if (value is String) {
-            nextMappings[entry.key.toString()] = value;
-          } else if (value is Map) {
-            final build = value['build']?.toString();
-            if (build != null && build.isNotEmpty) {
-              nextMappings[entry.key.toString()] = build;
-            }
-          } else if (value != null) {
-            final build = value.toString();
-            if (build.isNotEmpty) {
-              nextMappings[entry.key.toString()] = build;
-            }
-          }
+          final builds = value is List
+              ? [for (final b in value) b.toString()]
+              : [(value is Map ? value['build'] : value)?.toString() ?? ''];
+          builds.removeWhere((b) => b.isEmpty || b == 'No matched');
+          if (builds.isNotEmpty) nextMappings[entry.key.toString()] = builds;
         }
         if (!mounted) return;
         setState(() {
@@ -302,7 +295,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
   }
 
   Future<void> _openBuildMappingScreen() async {
-    final result = await Navigator.of(context).push<Map<String, String>>(
+    final result = await Navigator.of(context).push<Map<String, List<String>>>(
       MaterialPageRoute(
         builder: (_) => BuildMappingDialog(
           devices: List<DeviceInfo>.from(_devices),

@@ -44,7 +44,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Timer? _statusTimer;
 
   List<String> _accounts = [];
-  Map<String, String> _characterToBuild = {};
+  Map<String, List<String>> _characterToBuilds = {};
   Map<String, List<String>> _skipByCharacter = {};
 
   @override
@@ -70,9 +70,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         .toList();
     final remoteMapping = await Gateway.fetchBuildMapping() ?? {};
     // 로비와 같은 기준: 이 PC 의 계정 이름과 같은 캐릭터만
-    final mapping = <String, String>{
+    final mapping = <String, List<String>>{
       for (final name in names)
-        if ((remoteMapping[name] ?? '').isNotEmpty) name: remoteMapping[name]!,
+        if ((remoteMapping[name] ?? const <String>[]).isNotEmpty) name: remoteMapping[name]!,
     };
     final skips = await _loadRunSkips();
     final status = await ScheduleApi.fetchStatus(widget.deviceKey);
@@ -82,7 +82,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       _plan = info?.plan ?? SchedulePlan();
       _enabled = info?.enabled ?? false;
       _accounts = names;
-      _characterToBuild = mapping;
+      _characterToBuilds = mapping;
       _skipByCharacter = skips;
       _status = status;
       _loaded = true;
@@ -185,8 +185,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   void _addBlock(String type) {
     final block = ScheduleBlock(type: type);
     if (type == ScheduleBlock.login && _accounts.isNotEmpty) block.account = _accounts.first;
-    if (type == ScheduleBlock.cycle && _characterToBuild.isNotEmpty) {
-      _setCharacter(block, _characterToBuild.keys.first);
+    if (type == ScheduleBlock.cycle && _choices.isNotEmpty) {
+      _setChoice(block, _choices.values.first);
     }
     setState(() {
       _plan.blocks.add(block);
@@ -196,7 +196,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   /// generate: 지금 블록을 버리고 랜덤 계획으로 채운다. 저장은 따로 누른다.
   void _generate() {
-    final characters = _characterToBuild.keys.toList();
+    final characters = _characterToBuilds.keys.toList();
     if (characters.isEmpty) {
       _snack('빌드 매핑된 캐릭터가 없어 생성할 수 없다');
       return;
@@ -205,17 +205,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       _plan = generateRandomPlan(
         start: _plan.start,
         characters: characters,
-        builds: _characterToBuild,
+        builds: _characterToBuilds,
         skips: _skipByCharacter,
       );
       _dirty = true;
     });
   }
 
-  void _setCharacter(ScheduleBlock block, String character) {
-    block.character = character;
-    block.build = _characterToBuild[character] ?? '';
-    block.skip = List<String>.from(_skipByCharacter[character] ?? const []);
+  /// 빌드 드롭다운 한 줄 = (캐릭터, 빌드) 한 쌍. 한 캐릭터에 빌드(사냥터)가 여럿이면 줄도 여럿이다. 키는 '캐릭터 - 빌드'
+  Map<String, ({String character, String build})> get _choices => {
+        for (final e in _characterToBuilds.entries)
+          for (final b in e.value) '${e.key} - $b': (character: e.key, build: b),
+      };
+
+  void _setChoice(ScheduleBlock block, ({String character, String build}) choice) {
+    block.character = choice.character;
+    block.build = choice.build;
+    block.skip = List<String>.from(_skipByCharacter[choice.character] ?? const []);
   }
 
   void _remove(int index) {
@@ -476,12 +482,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       children: [
                         Expanded(
                           child: _dropdown(
-                            value: _characterToBuild.containsKey(block.character) ? block.character : null,
-                            items: _characterToBuild.keys.toList(),
-                            labels: {for (final e in _characterToBuild.entries) e.key: '${e.key} - ${e.value}'},
-                            hint: _characterToBuild.isEmpty ? '빌드 매핑이 없다' : '빌드 선택',
+                            value: _choices.containsKey('${block.character} - ${block.build}') ? '${block.character} - ${block.build}' : null,
+                            items: _choices.keys.toList(),
+                            hint: _choices.isEmpty ? '빌드 매핑이 없다' : '빌드 선택',
                             onChanged: (v) => setState(() {
-                              if (v != null) _setCharacter(block, v);
+                              final choice = _choices[v];
+                              if (choice != null) _setChoice(block, choice);
                               _dirty = true;
                             }),
                           ),

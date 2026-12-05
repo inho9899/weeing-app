@@ -160,11 +160,12 @@ class Gateway {
     );
   }
 
-  /// 캐릭터명→빌드 매핑을 조회/저장한다 (프록시 app.db 의 build_mapping).
+  /// 캐릭터명→빌드 목록 매핑을 조회/저장한다 (프록시 app.db 의 character_builds).
+  /// 사냥터마다 빌드가 따로라 한 캐릭터에 빌드를 여럿 걸 수 있다. 목록은 매핑 화면에서 고른 순서다.
   ///
   /// 네트워크 실패 시 fetch 는 null(로컬 캐시로 폴백하라는 신호)을,
   /// save 는 false 를 반환한다.
-  static Future<Map<String, String>?> fetchBuildMapping() async {
+  static Future<Map<String, List<String>>?> fetchBuildMapping() async {
     try {
       final res = await http
           .get(Uri.parse('$cloudflareBase/scheduler/build_mapping'))
@@ -173,13 +174,16 @@ class Gateway {
       final body = jsonDecode(res.body);
       final raw = body is Map ? body['resp'] : null;
       if (raw is! Map) return {};
-      return raw.map((k, v) => MapEntry(k.toString(), v.toString()));
+      return {
+        for (final e in raw.entries)
+          if (e.value is List) e.key.toString(): [for (final b in e.value as List) b.toString()],
+      };
     } catch (_) {
       return null;
     }
   }
 
-  static Future<bool> saveBuildMapping(Map<String, String> mapping) async {
+  static Future<bool> saveBuildMapping(Map<String, List<String>> mapping) async {
     try {
       final res = await http.post(
         Uri.parse('$cloudflareBase/scheduler/build_mapping'),

@@ -16,7 +16,7 @@ const Color _kFill = Color(0xFFF6F6F8);
 
 class BuildMappingDialog extends StatefulWidget {
   final List<DeviceInfo> devices;
-  final Map<String, String> initialMappings;
+  final Map<String, List<String>> initialMappings;
 
   const BuildMappingDialog({
     super.key,
@@ -29,13 +29,12 @@ class BuildMappingDialog extends StatefulWidget {
 }
 
 class _BuildMappingDialogState extends State<BuildMappingDialog> {
-  static const String _noMatchedValue = 'No matched';
-
   bool _isLoading = true;
   String? _errorText;
   final Map<String, List<_MacroOption>> _accountsByDevice = {};
   final Map<String, List<String>> _buildsByDevice = {};
-  final Map<String, String> _selectedBuildByAccount = {};
+  // 계정(캐릭터명) → 고른 빌드들. 사냥터마다 빌드가 따로라 여럿 고를 수 있고, 고른 순서를 지킨다
+  final Map<String, List<String>> _selectedBuildsByAccount = {};
 
   @override
   void initState() {
@@ -79,25 +78,16 @@ class _BuildMappingDialogState extends State<BuildMappingDialog> {
   }
 
   void _applyInitialSelections() {
-    // initialMappings expected to be Map<accountKey, buildName>
+    // 저장된 빌드 중 이 기기 빌드 목록에 있는 것만 남긴다
     for (final device in widget.devices) {
       final accounts = _accountsByDevice[device.ip] ?? const <_MacroOption>[];
       final builds = _buildsByDevice[device.ip] ?? const <String>[];
 
       for (final account in accounts) {
-        final candidate = widget.initialMappings[account.key];
-        String selected = _noMatchedValue;
-
-        if (candidate != null &&
-            candidate.isNotEmpty &&
-            candidate != _noMatchedValue) {
-          // Accept the candidate if it exists in this device's builds
-          if (builds.contains(candidate)) {
-            selected = candidate;
-          }
-        }
-
-        _selectedBuildByAccount[account.key] = selected;
+        _selectedBuildsByAccount[account.key] = [
+          for (final b in widget.initialMappings[account.key] ?? const <String>[])
+            if (builds.contains(b)) b,
+        ];
       }
     }
   }
@@ -151,35 +141,27 @@ class _BuildMappingDialogState extends State<BuildMappingDialog> {
 
   void _resetAll() {
     setState(() {
-      _selectedBuildByAccount.clear();
-      for (final device in widget.devices) {
-        final accounts = _accountsByDevice[device.ip] ?? const <_MacroOption>[];
-        for (final account in accounts) {
-          _selectedBuildByAccount[account.key] = _noMatchedValue;
-        }
+      for (final builds in _selectedBuildsByAccount.values) {
+        builds.clear();
       }
     });
   }
 
-  Map<String, String> _buildResult() {
-    // Return mapping keyed by account key -> build name
-    final result = <String, String>{};
+  /// 계정(캐릭터명) → 빌드 목록. 하나도 안 고른 계정은 넣지 않는다
+  Map<String, List<String>> _buildResult() {
+    final result = <String, List<String>>{};
     for (final device in widget.devices) {
       final accounts = _accountsByDevice[device.ip] ?? const <_MacroOption>[];
       for (final account in accounts) {
-        result[account.key] =
-            _selectedBuildByAccount[account.key] ?? _noMatchedValue;
+        final builds = _selectedBuildsByAccount[account.key] ?? const <String>[];
+        if (builds.isNotEmpty) result[account.key] = List<String>.from(builds);
       }
     }
     return result;
   }
 
   int _mappedCount(List<_MacroOption> accounts) => accounts
-      .where(
-        (a) =>
-            (_selectedBuildByAccount[a.key] ?? _noMatchedValue) !=
-            _noMatchedValue,
-      )
+      .where((a) => (_selectedBuildsByAccount[a.key] ?? const <String>[]).isNotEmpty)
       .length;
 
   // =========================================================
@@ -238,7 +220,7 @@ class _BuildMappingDialogState extends State<BuildMappingDialog> {
           SizedBox(width: 8),
           Expanded(
             child: Text(
-              '각 기기의 계정에 사용할 빌드를 지정하세요. 계정은 고정, 빌드만 선택합니다.',
+              '각 기기의 계정에 사용할 빌드를 지정하세요. 사냥터별로 빌드를 여러 개 고를 수 있습니다.',
               style: TextStyle(fontSize: 12.5, color: _kText, height: 1.35),
             ),
           ),
@@ -434,8 +416,8 @@ class _BuildMappingDialogState extends State<BuildMappingDialog> {
     List<String> builds, {
     required bool isLast,
   }) {
-    final selected = _selectedBuildByAccount[account.key] ?? _noMatchedValue;
-    final isMapped = selected != _noMatchedValue;
+    final selected = _selectedBuildsByAccount.putIfAbsent(account.key, () => <String>[]);
+    final isMapped = selected.isNotEmpty;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(14, 12, 14, isLast ? 14 : 0),
@@ -466,7 +448,7 @@ class _BuildMappingDialogState extends State<BuildMappingDialog> {
             ],
           ),
           const SizedBox(height: 8),
-          _buildDropdown(account, builds, selected),
+          _buildPicker(account, builds, selected),
           if (!isLast)
             const Padding(
               padding: EdgeInsets.only(top: 12),
@@ -477,26 +459,60 @@ class _BuildMappingDialogState extends State<BuildMappingDialog> {
     );
   }
 
-  Widget _buildDropdown(
+  /// 고른 빌드는 칩(× 로 뺀다), 그 아래 드롭다운은 아직 안 고른 빌드를 더한다.
+  Widget _buildPicker(
     _MacroOption account,
     List<String> builds,
-    String selected,
+    List<String> selected,
   ) {
-    final items = <DropdownMenuItem<String>>[
-      const DropdownMenuItem(
-        value: _noMatchedValue,
-        child: Text('선택 안 함', style: TextStyle(color: _kMuted)),
-      ),
-      ...builds.map(
-        (b) => DropdownMenuItem<String>(
+    final remaining = builds.where((b) => !selected.contains(b)).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (selected.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final b in selected)
+                  InputChip(
+                    label: Text(b, style: const TextStyle(fontSize: 13, color: _kText)),
+                    backgroundColor: _kAccent.withValues(alpha: 0.08),
+                    side: const BorderSide(color: _kBorder),
+                    deleteIconColor: _kMuted,
+                    onDeleted: () => setState(() => selected.remove(b)),
+                  ),
+              ],
+            ),
+          ),
+        if (remaining.isNotEmpty) _addBuildDropdown(account, remaining, selected),
+      ],
+    );
+  }
+
+  Widget _addBuildDropdown(
+    _MacroOption account,
+    List<String> remaining,
+    List<String> selected,
+  ) {
+    final items = [
+      for (final b in remaining)
+        DropdownMenuItem<String>(
           value: b,
           child: Text(b, overflow: TextOverflow.ellipsis),
         ),
-      ),
     ];
 
+    // 고를 때마다 고른 값이 목록에서 빠지므로, 키를 바꿔 새 상태(빈 값)로 다시 만든다
     return DropdownButtonFormField<String>(
-      value: selected,
+      key: ValueKey('${account.key}|${selected.join('|')}'),
+      value: null,
+      hint: Text(
+        selected.isEmpty ? '빌드 선택' : '빌드 추가',
+        style: const TextStyle(color: _kMuted),
+      ),
       isExpanded: true,
       icon: const Icon(Icons.expand_more, color: _kMuted),
       style: const TextStyle(fontSize: 14, color: _kText),
@@ -529,9 +545,8 @@ class _BuildMappingDialogState extends State<BuildMappingDialog> {
       ),
       items: items,
       onChanged: (value) {
-        setState(() {
-          _selectedBuildByAccount[account.key] = value ?? _noMatchedValue;
-        });
+        if (value == null) return;
+        setState(() => selected.add(value));
       },
     );
   }

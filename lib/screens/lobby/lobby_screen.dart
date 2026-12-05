@@ -100,11 +100,12 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   String _currentMap = '';
   String? _runningBuildFromStatus;
 
-  // 캐릭터명 : 빌드 매핑 (config 화면에서 저장, cloudflare 가 SoT).
-  // 이 기기(macros)에 있는 캐릭터로만 좁혀서 사용한다.
-  Map<String, String> _characterToBuild = {};
-  Map<String, String> _buildToCharacter = {};
-  String _currentCharacter = '';
+  // 캐릭터명 : 빌드 목록 매핑 (config 화면에서 저장, cloudflare 가 SoT).
+  // 이 기기(macros)에 있는 캐릭터로만 좁혀서 사용한다. 한 캐릭터에 빌드(사냥터)가 여럿일 수 있어
+  // 드롭다운 한 줄이 (캐릭터, 빌드) 한 쌍이다 — 값은 '캐릭터 - 빌드' 문자열이고 _choices 가 그 쌍을 든다.
+  Map<String, ({String character, String build})> _choices = {};
+  Map<String, String> _buildToChoice = {};
+  String _currentChoice = '';
   // _fetchCharacterMapping()이 최소 한 번 끝났는지. _fetchBuildList()가 먼저
   // 끝나버리면 매핑이 아직 비어있는 걸 "매핑 없음"으로 오판해 raw 빌드로
   // 기본값을 확정해버리는 문제가 있어서, 매핑 조회가 끝나기 전까진 raw 빌드
@@ -138,17 +139,17 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
 
   String get _hostText => widget.ip;
 
-  /// 드롭다운에 보여줄 목록. 캐릭터 매핑이 있으면 캐릭터명 목록, 매핑이
+  /// 드롭다운에 보여줄 목록. 캐릭터 매핑이 있으면 '캐릭터 - 빌드' 목록, 매핑이
   /// 아예 없으면 raw 빌드명 목록을 그대로 보여준다 (매핑 전에도 뭔가 고를 수 있게).
-  /// 매핑이 모호해(같은 빌드를 공유하는 캐릭터가 둘 이상) _currentCharacter가
+  /// 매핑이 모호해(같은 빌드를 쓰는 쌍이 둘 이상) _currentChoice가
   /// raw 빌드명으로 폴백된 경우, 그 값도 목록에 없으면 DropdownButton이
   /// value-not-in-items로 assert 하므로 없으면 추가해준다.
   List<String> get _characterDropdownItems {
-    final items = _characterToBuild.isNotEmpty
-        ? _characterToBuild.keys.toList()
+    final items = _choices.isNotEmpty
+        ? _choices.keys.toList()
         : List<String>.from(_builds);
-    if (_currentCharacter.isNotEmpty && !items.contains(_currentCharacter)) {
-      items.add(_currentCharacter);
+    if (_currentChoice.isNotEmpty && !items.contains(_currentChoice)) {
+      items.add(_currentChoice);
     }
     return items;
   }
@@ -158,13 +159,15 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   String? get _lobbyHint {
     if (_currentMap.isNotEmpty) return null;
     if (!_characterMappingLoaded) return null;
-    return _characterToBuild.isNotEmpty ? '빌드를 선택해주세요' : '빌드를 등록해주세요';
+    return _choices.isNotEmpty ? '빌드를 선택해주세요' : '빌드를 등록해주세요';
   }
 
-  /// 실제 매핑과 맞는 캐릭터명. _currentCharacter 는 역매핑이 모호하면 빌드명이 들어가는
+  /// 실제 매핑과 맞는 캐릭터명. _currentChoice 는 역매핑이 모호하면 빌드명이 들어가는
   /// 표시용 라벨이라, 그때는 '' — Start 에 캐릭터를 보내지 않고 단계 설정도 열지 않는다.
-  String get _selectedCharacter =>
-      _characterToBuild[_currentCharacter] == _currentMap ? _currentCharacter : '';
+  String get _selectedCharacter {
+    final choice = _choices[_currentChoice];
+    return choice != null && choice.build == _currentMap ? choice.character : '';
+  }
 
   List<String> get _currentSkip => _skipByCharacter[_selectedCharacter] ?? const [];
 
@@ -197,12 +200,6 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
       },
     );
   }
-
-  /// 드롭다운 표시 텍스트: "캐릭터명 - 빌드명". 캐릭터로 매핑 안 된 값(raw
-  /// 빌드명 자체가 값인 경우)은 라벨을 따로 두지 않아 값 그대로 보여준다.
-  Map<String, String> get _characterDropdownLabels => {
-        for (final e in _characterToBuild.entries) e.key: '${e.key} - ${e.value}',
-      };
 
   @override
   void initState() {
@@ -830,7 +827,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
     });
   }
 
-  /// 이 기기(macros)의 캐릭터명으로 좁힌 캐릭터명:빌드 매핑을 가져온다.
+  /// 이 기기(macros)의 캐릭터명으로 좁힌 (캐릭터, 빌드) 쌍 목록을 가져온다.
   /// SoT는 cloudflare(scheduler/build_mapping) — config 화면의 빌드 매핑 다이얼로그와 동일한 값.
   Future<void> _fetchCharacterMapping() async {
     final macros = await _api.fetchMacros();
@@ -841,28 +838,28 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
 
     final remoteMapping = await Gateway.fetchBuildMapping() ?? {};
 
-    final mapping = <String, String>{};
-    for (final name in localNames) {
-      final build = remoteMapping[name];
-      if (build != null && build.isNotEmpty) mapping[name] = build;
-    }
+    final choices = <String, ({String character, String build})>{
+      for (final name in localNames)
+        for (final build in remoteMapping[name] ?? const <String>[])
+          '$name - $build': (character: name, build: build),
+    };
 
-    // 빌드→캐릭터 역매핑. 같은 PC의 두 캐릭터가 같은 빌드를 공유하면 빌드명만으로는
+    // 빌드→쌍 역매핑. 같은 PC의 두 캐릭터가 같은 빌드를 공유하면 빌드명만으로는
     // 어느 쪽이 실행 중인지 알 수 없으므로, 그 빌드는 역매핑에서 아예 제외한다
     // (하나를 임의로 골라 잘못 표시하는 것보다 "모름"으로 두는 게 안전).
     final buildUseCount = <String, int>{};
-    for (final build in mapping.values) {
-      buildUseCount[build] = (buildUseCount[build] ?? 0) + 1;
+    for (final choice in choices.values) {
+      buildUseCount[choice.build] = (buildUseCount[choice.build] ?? 0) + 1;
     }
     final reverse = <String, String>{
-      for (final e in mapping.entries)
-        if (buildUseCount[e.value] == 1) e.value: e.key,
+      for (final e in choices.entries)
+        if (buildUseCount[e.value.build] == 1) e.value.build: e.key,
     };
 
     if (!mounted) return;
     setState(() {
-      _characterToBuild = mapping;
-      _buildToCharacter = reverse;
+      _choices = choices;
+      _buildToChoice = reverse;
       _characterMappingLoaded = true;
       _resolveCurrentCharacter();
     });
@@ -878,17 +875,17 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   /// 안내를 보여준다 (사용자가 직접 고르기 전엔 아무 것도 확정하지 않음).
   void _resolveCurrentCharacter() {
     if (_currentMap.isEmpty) {
-      _currentCharacter = '';
+      _currentChoice = '';
       return;
     }
 
-    // 이미 고른 캐릭터가 지금 빌드에 매핑돼 있으면 그대로 둔다 — 같은 빌드를 쓰는 캐릭터가 둘이면
+    // 이미 고른 쌍이 지금 빌드면 그대로 둔다 — 같은 빌드를 쓰는 캐릭터가 둘이면
     // 아래 역매핑이 빌드명으로 덮어써, 1초마다 고른 캐릭터가 사라지고 Start 에 캐릭터가 안 실렸다.
-    if (_characterToBuild[_currentCharacter] == _currentMap) return;
+    if (_choices[_currentChoice]?.build == _currentMap) return;
 
     // 매핑에 없거나(수동 실행) 같은 빌드를 공유하는 캐릭터가 둘 이상이라 모호하면
     // 캐릭터명 대신 실제 빌드명을 그대로 라벨로 보여준다.
-    _currentCharacter = _buildToCharacter[_currentMap] ?? _currentMap;
+    _currentChoice = _buildToChoice[_currentMap] ?? _currentMap;
   }
 
   /// cycle(statusChecker) 과 running_build(mainAction) 폴링 (1초마다, 진입 시 1회 포함)
@@ -1276,16 +1273,15 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
           const SizedBox(height: 16),
           LobbyControls(
             builds: _characterDropdownItems,
-            currentMap: _currentCharacter,
-            itemLabels: _characterDropdownLabels,
+            currentMap: _currentChoice,
             hint: _lobbyHint,
             onMapChanged: (v) {
               if (v == null) return;
               setState(() {
-                _currentCharacter = v;
-                // 매핑이 있으면 캐릭터명 → 빌드명 resolve, 없으면
+                _currentChoice = v;
+                // 매핑이 있으면 쌍 → 빌드명 resolve, 없으면
                 // 드롭다운 값 자체가 이미 raw 빌드명이다.
-                _currentMap = _characterToBuild[v] ?? v;
+                _currentMap = _choices[v]?.build ?? v;
               });
             },
             onOptionsTap: _selectedCharacter.isEmpty ? null : _openRunOptions,

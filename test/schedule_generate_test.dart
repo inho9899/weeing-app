@@ -7,12 +7,13 @@ import 'package:weeing_app/screens/schedule/models/schedule_plan.dart';
 /// generateRandomPlan 의 뼈대가 시드를 바꿔도 깨지지 않는지 본다.
 /// 로그인(캐릭1)? - [사이클(캐릭1) - 로그아웃 - 로그인(캐릭2) - 사이클(캐릭2)] - 로그아웃? + 단계 사이 대기(50%, 5~30분).
 void main() {
-  const builds = {'A': 'Adele_1', 'B': 'Lete_2', 'C': 'Zero_3'};
+  const builds = {'A': ['Adele_1', 'Adele_2'], 'B': ['Lete_2'], 'C': ['Zero_3']};
   const skips = {'A': ['doping'], 'B': <String>[]};
 
   List<ScheduleBlock> withoutWaits(SchedulePlan p) => p.blocks.where((b) => b.type != ScheduleBlock.wait).toList();
 
   test('캐릭터 둘 이상: 필수 뼈대가 항상 있고 양끝만 다르다', () {
+    final sawBuildsOfA = <String>{};
     var sawLeadingLogin = false, sawNoLeadingLogin = false, sawTrailingLogout = false, sawNoTrailingLogout = false, sawWait = false;
     for (var seed = 0; seed < 300; seed++) {
       final plan = generateRandomPlan(start: '09:00', characters: ['A', 'B', 'C'], builds: builds, skips: skips, random: Random(seed));
@@ -48,7 +49,8 @@ void main() {
 
       // 사이클 블록은 빌드·끈 단계를 그대로 받고 기본 10 사이클
       for (final c in [c1, c2]) {
-        expect(c.build, builds[c.character]);
+        expect(builds[c.character], contains(c.build), reason: '그 캐릭터에 걸린 빌드 중 하나');
+        if (c.character == 'A') sawBuildsOfA.add(c.build);
         expect(c.skip, skips[c.character] ?? <String>[]);
         expect(c.cycles, 10);
       }
@@ -70,6 +72,7 @@ void main() {
     expect(sawLeadingLogin && sawNoLeadingLogin, isTrue, reason: '앞 로그인이 있을 때도 없을 때도 나와야 한다');
     expect(sawTrailingLogout && sawNoTrailingLogout, isTrue, reason: '뒤 로그아웃이 있을 때도 없을 때도 나와야 한다');
     expect(sawWait, isTrue);
+    expect(sawBuildsOfA, {'Adele_1', 'Adele_2'}, reason: '빌드가 여럿이면 어느 것이든 뽑힌다');
   });
 
   test('캐릭터 하나: 뼈대는 사이클 하나', () {
