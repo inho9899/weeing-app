@@ -28,20 +28,10 @@ class LobbyScreen extends StatefulWidget {
   /// 프록시의 기기 ID. 스케줄 저장 키로 쓴다 (없는 구버전 기기는 ip 로 대신한다).
   final String? deviceId;
 
-  /// 캡차 도움 탭에 사람 입력이 필요한 상태가 있는지 — 마우스 모드 화면에
-  /// 빨간 느낌표로 표시한다 (PcTabsScreen이 캡차 도움 탭 상태를 보고 넘겨줌).
-  final bool captchaNeedsAttention;
-
-  /// 트랙패드(마우스 모드) 전환 시 호출 — PcTabsScreen이 이걸로 상단
-  /// 제어/캡차도움 탭바를 마우스 모드일 때만 보여준다.
-  final ValueChanged<bool>? onTrackpadModeChanged;
-
   const LobbyScreen({
     super.key,
     required this.ip,
     this.deviceId,
-    this.captchaNeedsAttention = false,
-    this.onTrackpadModeChanged,
   });
 
   @override
@@ -145,7 +135,6 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
 
   // ===== 입력 모드 — 아래 버튼을 누를 때마다 노말 → 트랙패드 → 키보드 순서로 바뀐다 (건의 #13) =====
   _InputMode _inputMode = _InputMode.normal;
-  bool get _trackpadMode => _inputMode == _InputMode.trackpad;
 
   String get _hostText => widget.ip;
 
@@ -223,11 +212,6 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
     });
 
     WidgetsBinding.instance.addObserver(this);
-
-    // 부모(PcTabsScreen)에 초기 트랙패드 모드 상태를 알려 탭바 표시 여부를 맞춘다.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      widget.onTrackpadModeChanged?.call(_trackpadMode);
-    });
 
     _fetchBuildList();
     _fetchCharacterMapping();
@@ -1255,7 +1239,6 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
             _streamScale = 1.0;
             _streamOffset = Offset.zero;
           });
-          widget.onTrackpadModeChanged?.call(_trackpadMode);
 
           if (_inputMode == _InputMode.normal) {
             _initialStatusFetched = false;
@@ -1379,7 +1362,6 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
               streamViewSize: _streamViewSize,
               onScaleChanged: (s) => setState(() => _streamScale = s),
               onOffsetChanged: (o) => setState(() => _streamOffset = o),
-              needsAttention: widget.captchaNeedsAttention,
             ),
           ),
           const SizedBox(height: 24),

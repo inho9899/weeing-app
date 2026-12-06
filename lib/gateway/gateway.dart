@@ -2,28 +2,6 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 캡차 도움(typeliecheck) 진행 상태.
-/// none: 대기 중인 캡차 없음. pending: 답 입력 대기.
-///
-/// 예전엔 processing/resolved/failed 도 있었는데, 답을 서버에 올려두고 PC가
-/// 폴링해 가져가는 경로가 사라지면서 서버가 그 상태를 만들 수 없게 됐다 —
-/// 앱이 답을 대상 PC 로 직행시킨다(CaptchaHelpScreen `_submit()` 참고).
-enum CaptchaState { none, pending }
-
-CaptchaState _parseCaptchaState(String? raw) =>
-    raw == 'pending' ? CaptchaState.pending : CaptchaState.none;
-
-/// 캡차 상태 + 이 캡차가 발생한 시각.
-/// occurredAt 은 PC 가 GIF 를 올린 시각이므로(서버 first_ts, weeing-proxy
-/// route/captcha/db.py upsert_request 참고), "발생 후 얼마나 지났는지"
-/// 판단 기준으로 쓸 수 있다 — PcTabsScreen의 빨간불/검은불 배지가 이걸 사용한다.
-class CaptchaStatus {
-  final CaptchaState state;
-  final DateTime? occurredAt;
-
-  const CaptchaStatus(this.state, this.occurredAt);
-}
-
 /// WEEING 앱의 단일 API 관문.
 ///
 /// 앱의 모든 원격 호출은 반드시 이 Gateway 를 거쳐 cloudflare 게이트웨이의
@@ -71,7 +49,7 @@ class Gateway {
   ///
   /// [ensureLoaded] 없이 부르면 던진다. 예전 기본값 같은 걸로 조용히 폴백하면
   /// 남의 서버로 요청이 나가거나 원인 모를 실패가 되므로, 차라리 여기서 터뜨린다.
-  /// [captchaGifUrl]·[signalingUri] 가 동기 함수라서 이 getter 도 동기로 남겨뒀다.
+  /// [signalingUri] 가 동기 함수라서 이 getter 도 동기로 남겨뒀다.
   static String get cloudflareBase {
     final base = _base;
     if (base == null) {
@@ -382,35 +360,6 @@ class Gateway {
       return false;
     }
   }
-
-  /// 이 device의 캡차 도움(typeliecheck) 진행 상태를 조회한다.
-  /// PC가 자동으로 못 푸는 왜곡 캡차를 GIF로 올려두면 사람이 보고 답해야 한다.
-  /// 서버는 시간이 아무리 지나도 마지막 상태를 그대로 내려준다(오래됐다고
-  /// none으로 감추지 않음) — "얼마나 지났는지"는 occurredAt으로 앱이 직접
-  /// 판단해 배지 색으로만 표현한다. 네트워크 실패 시에는 none으로 폴백한다.
-  static Future<CaptchaStatus> fetchCaptchaState(String deviceId) async {
-    const none = CaptchaStatus(CaptchaState.none, null);
-    try {
-      final res = await http.get(
-        Uri.parse('$cloudflareBase/captcha/pending/$deviceId'),
-      );
-      if (res.statusCode != 200) return none;
-      final resp = unwrap(res);
-      if (resp is! Map) return none;
-      final state = _parseCaptchaState(resp['state'] as String?);
-      final firstTs = (resp['first_ts'] as num?)?.toDouble();
-      final occurredAt = firstTs == null
-          ? null
-          : DateTime.fromMillisecondsSinceEpoch((firstTs * 1000).round());
-      return CaptchaStatus(state, occurredAt);
-    } catch (_) {
-      return none;
-    }
-  }
-
-  /// 캡차 GIF를 바로 표시할 수 있는 URL (Image.network에 그대로 사용).
-  static String captchaGifUrl(String deviceId) =>
-      '$cloudflareBase/captcha/gif/$deviceId';
 
   /// 통일 응답 봉투 `{ resp, message }` 에서 `resp` 를 추출한다.
   ///

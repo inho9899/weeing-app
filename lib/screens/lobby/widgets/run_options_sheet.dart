@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 /// 캐릭터별로 끌 수 있는 준비·정리 단계, 사냥 중 채널 이동, 거짓말 탐지기 자동 풀이. 키는 봇(mainAction preprocess/run_loop/postprocess,
 /// intrAction 인터럽트)이 Start 의 skip 쿼리로 받는 이름이라 바꾸면 안 된다. 사냥터 입장은 항상 하므로 없다.
-/// 탐지기를 끄면 봇이 풀지 않고 멈춘다(사람이 풀고 재개). type 은 꺼도 캡차 GIF 는 앱에 올라온다.
+/// 탐지기를 끄면 봇이 풀지 않고 멈춘다(사람이 풀고 재개).
 const runStepGroups = <String, Map<String, String>>{
   'preprocess': {
     // 끄면 봇이 기억해 둔 키세팅 대신 매번 키세팅 창을 열어 다시 읽는다
