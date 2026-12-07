@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../build_lab/build_lab_screen.dart';
 import 'lobby_screen.dart';
 import 'services/lobby_api_service.dart';
 
@@ -148,12 +149,30 @@ class _PcTabsScreenState extends State<PcTabsScreen> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('PC 제어'),
-        actions: [_buildInputSwitch()],
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('PC 제어'),
+          actions: [_buildInputSwitch()],
+          bottom: const TabBar(tabs: [Tab(text: '제어'), Tab(text: '빌드 제작')]),
+        ),
+        // 빌드 제작 탭 (건의 게시판 #33). TabBarView 는 안 보이는 탭을 버려서 돌아올 때 로비의 WebRTC 화면이
+        // 다시 연결된다 — IndexedStack 으로 두 화면을 다 살려 둔다.
+        body: Builder(builder: (context) {
+          final tabs = DefaultTabController.of(context);
+          return AnimatedBuilder(
+            animation: tabs,
+            builder: (context, _) => IndexedStack(
+              index: tabs.index,
+              children: [
+                LobbyScreen(ip: widget.ip, deviceId: widget.deviceId),
+                BuildLabScreen(ip: widget.ip, active: tabs.index == 1),
+              ],
+            ),
+          );
+        }),
       ),
-      body: LobbyScreen(ip: widget.ip, deviceId: widget.deviceId),
     );
   }
 }
