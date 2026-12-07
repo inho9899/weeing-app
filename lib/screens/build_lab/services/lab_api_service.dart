@@ -19,10 +19,13 @@ class LabApiService {
     }
   }
 
-  /// 빌드를 불러와 키맵을 받는다. 캐릭터로 기억해 둔 값이 없으면 PC 에서 키세팅 창을 열어 읽어서 오래 걸릴 수 있다.
-  /// resp = {skills: [{role, name, key}], functions: [이름], map_id}
-  Future<({bool ok, dynamic resp, String message})> load(String build, String character) =>
-      _call('load', params: {'build_name': build, if (character.isNotEmpty) 'character': character}, timeout: 90);
+  /// resp = {jobs: [직업], maps: [{map_id, region, level, level_max}]}
+  Future<({bool ok, dynamic resp, String message})> options() => _call('options', method: 'GET');
+
+  /// 직업·맵을 골라 키맵을 받는다 (등록 안 된 새 빌드도 된다). 캐릭터로 기억해 둔 값이 없으면 PC 에서 키세팅 창을 열어 읽어서
+  /// 오래 걸릴 수 있다. resp = {skills: [{role, name, key}], functions: [이름], jump_key}
+  Future<({bool ok, dynamic resp, String message})> load(String job, String mapId, String character) => _call('load',
+      params: {'job': job, 'map_id': mapId, if (character.isNotEmpty) 'character': character}, timeout: 90);
 
   /// resp = {png(base64), found, x, y, busy, last_error, running}
   Future<({bool ok, dynamic resp, String message})> minimap() => _call('minimap', method: 'GET');

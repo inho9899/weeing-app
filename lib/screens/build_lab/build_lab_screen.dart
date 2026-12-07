@@ -31,11 +31,22 @@ class _BuildLabScreenState extends State<BuildLabScreen> {
   late final LabApiService _lab = LabApiService(ip: widget.ip);
   late final LobbyApiService _lobby = LobbyApiService(ip: widget.ip);
 
-  // ===== 빌드 선택 =====
-  // '캐릭터 - 빌드' → (캐릭터, 빌드). 로비와 같은 매핑(PC 의 매크로 캐릭터 × 프록시 빌드 매핑). 매핑이 없으면 빌드 이름만.
-  Map<String, ({String character, String build})> _choices = {};
-  String? _choice;
+  // ===== 고르기 =====
+  // 등록 안 된 새 빌드도 만들 수 있게 빌드가 아니라 캐릭터·직업·맵을 고른다. 캐릭터는 키맵 저장값을 찾는 데만 쓴다
+  // ('' = 모름 → PC 가 매번 키세팅 창을 읽는다). 직업은 캐릭터에 매핑된 빌드에서 자동으로 고르고 바꿀 수 있다.
+  List<String> _characters = [];
+  Map<String, String> _characterJob = {};
+  List<String> _jobs = [];
+  List<({String id, String region, String level})> _maps = [];
+  String _character = '';
+  String? _job;
+  String? _mapId;
   bool _loading = false;
+  bool _loadedOnce = false;
+
+  // 루프만 실행은 등록된 빌드만 돌릴 수 있다 — '캐릭터 - 빌드' → (캐릭터, 빌드). 매핑이 없으면 빌드 이름만.
+  Map<String, ({String character, String build})> _loopChoices = {};
+  String? _loopChoice;
 
   // ===== 불러온 빌드 =====
   List<({String role, String name, String key})> _skills = [];
@@ -66,7 +77,7 @@ class _BuildLabScreenState extends State<BuildLabScreen> {
   @override
   void initState() {
     super.initState();
-    _fetchChoices();
+    _fetchOptions();
     _poll = Timer.periodic(const Duration(milliseconds: 1500), (_) => _fetchMinimap());
   }
 
@@ -86,26 +97,53 @@ class _BuildLabScreenState extends State<BuildLabScreen> {
       ..showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
   }
 
-  Future<void> _fetchChoices() async {
+  Future<void> _fetchOptions() async {
     final macros = await _lobby.fetchMacros();
     final names = macros.map((m) => (m['name'] ?? '').toString().trim()).where((n) => n.isNotEmpty).toSet();
     final mapping = await Gateway.fetchBuildMapping() ?? {};
-    var choices = <String, ({String character, String build})>{
+    final options = await _lab.options();
+    var loopChoices = <String, ({String character, String build})>{
       for (final name in names)
         for (final build in mapping[name] ?? const <String>[]) '$name - $build': (character: name, build: build),
     };
-    if (choices.isEmpty) {
+    if (loopChoices.isEmpty) {
       final builds = await _lobby.fetchBuildList();
-      choices = {for (final b in builds) b: (character: '', build: b)};
+      loopChoices = {for (final b in builds) b: (character: '', build: b)};
     }
     if (!mounted) return;
-    setState(() => _choices = choices);
+    if (!options.ok) _toast('직업·맵 목록 실패: ${options.message}');
+    final o = (options.resp ?? {}) as Map;
+    setState(() {
+      _characters = names.toList()..sort();
+      _characterJob = {
+        for (final name in names)
+          if ((mapping[name] ?? const <String>[]).isNotEmpty) name: mapping[name]!.first.split('_').first,
+      };
+      _jobs = [for (final j in (o['jobs'] ?? const []) as List) j.toString()];
+      _maps = [
+        for (final m in (o['maps'] ?? const []) as List)
+          (
+            id: m['map_id'].toString(),
+            region: m['region'].toString(),
+            level: 'Lv${m['level']}${m['level'] == m['level_max'] ? '' : '~${m['level_max']}'}',
+          ),
+      ];
+      _loopChoices = loopChoices;
+    });
   }
 
-  Future<void> _load(String choice) async {
-    final c = _choices[choice]!;
+  void _pickCharacter(String character) {
     setState(() {
-      _choice = choice;
+      _character = character;
+      final job = _characterJob[character];
+      if (job != null && _jobs.contains(job)) _job = job;
+    });
+  }
+
+  Future<void> _load() async {
+    final job = _job, mapId = _mapId;
+    if (job == null || mapId == null) return _toast('직업과 맵을 고르세요');
+    setState(() {
       _loading = true;
       _skills = [];
       _functions = [];
@@ -113,12 +151,13 @@ class _BuildLabScreenState extends State<BuildLabScreen> {
       _mapError = null;
       _target = null;
     });
-    final r = await _lab.load(c.build, c.character);
+    final r = await _lab.load(job, mapId, _character);
     if (!mounted) return;
     setState(() => _loading = false);
     if (!r.ok) return _toast('불러오기 실패: ${r.message}');
     final resp = r.resp as Map;
     setState(() {
+      _loadedOnce = true;
       _skills = [
         for (final s in resp['skills'] as List)
           (role: s['role'].toString(), name: s['name'].toString(), key: s['key'].toString()),
@@ -131,7 +170,7 @@ class _BuildLabScreenState extends State<BuildLabScreen> {
   }
 
   Future<void> _fetchMinimap() async {
-    if (!widget.active || _choice == null || _loading || _polling) return;
+    if (!widget.active || !_loadedOnce || _loading || _polling) return;
     _polling = true;
     final r = await _lab.minimap();
     _polling = false;
@@ -176,8 +215,8 @@ class _BuildLabScreenState extends State<BuildLabScreen> {
   }
 
   Future<void> _toggleLoop() async {
-    final c = _choices[_choice];
-    if (c == null) return _toast('빌드를 고르세요');
+    final c = _loopChoices[_loopChoice];
+    if (c == null) return _toast('루프를 돌릴 빌드를 고르세요');
     if (_loopHere) {
       final r = await _lab.stopLoop();
       _toast(r.ok ? '루프 멈춤' : r.message);
@@ -237,31 +276,93 @@ class _BuildLabScreenState extends State<BuildLabScreen> {
     );
   }
 
-  bool get _loaded => _skills.isNotEmpty || _functions.isNotEmpty;
+  // ===== 캐릭터·직업·맵 + 루프만 실행 =====
+  Widget _dropdown<T>(T? value, String hint, List<(T, String)> items, ValueChanged<T?>? onChanged) {
+    return DropdownButton<T>(
+      value: items.any((e) => e.$1 == value) ? value : null,
+      hint: Text(hint, style: const TextStyle(fontSize: 14)),
+      isExpanded: true,
+      items: [for (final (v, label) in items) DropdownMenuItem(value: v, child: Text(label, style: const TextStyle(fontSize: 14)))],
+      onChanged: onChanged,
+    );
+  }
 
-  // ===== 빌드 선택 + 루프만 실행 =====
+  // 지역 제목(선택 불가) 아래에 그 지역 맵을 레벨 순으로. 지역 순서는 가장 낮은 레벨 순 — maps.json 이 레벨 순이라 처음 나온 순서 그대로.
+  Widget _mapDropdown(ValueChanged<String?>? onChanged) {
+    final byRegion = <String, List<({String id, String region, String level})>>{};
+    for (final m in _maps) {
+      byRegion.putIfAbsent(m.region, () => []).add(m);
+    }
+    final rows = <({String value, String label, bool header})>[
+      for (final e in byRegion.entries) ...[
+        (value: '#${e.key}', label: e.key, header: true),
+        for (final m in e.value) (value: m.id, label: '${m.level} · ${m.id}', header: false),
+      ],
+    ];
+    final selected = {for (final m in _maps) m.id: '${m.region} · ${m.level} · ${m.id}'};
+    return DropdownButton<String>(
+      value: selected.containsKey(_mapId) ? _mapId : null,
+      hint: Text(_maps.isEmpty ? '맵 목록 받는 중…' : '그란디스 맵', style: const TextStyle(fontSize: 14)),
+      isExpanded: true,
+      menuMaxHeight: 480,
+      items: [
+        for (final r in rows)
+          r.header
+              ? DropdownMenuItem(
+                  value: r.value,
+                  enabled: false,
+                  child: Text(r.label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.black54)),
+                )
+              : DropdownMenuItem(
+                  value: r.value,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: Text(r.label, style: const TextStyle(fontSize: 14)),
+                  ),
+                ),
+      ],
+      selectedItemBuilder: (context) => [
+        for (final r in rows) Text(selected[r.value] ?? r.label, style: const TextStyle(fontSize: 14), overflow: TextOverflow.ellipsis),
+      ],
+      onChanged: onChanged,
+    );
+  }
+
   Widget _buildRunSection() {
     final status = _running ? (_loopHere ? '루프 실행 중' : '위잉 실행 중') : (_busy.isNotEmpty ? '동작 중: $_busy' : '');
+    final locked = _loading || _running;
     return _section(
       '빌드',
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(
-            child: DropdownButton<String>(
-              value: _choice,
-              hint: Text(_choices.isEmpty ? '빌드 목록 받는 중…' : '빌드를 고르세요', style: const TextStyle(fontSize: 14)),
-              isExpanded: true,
-              items: [
-                for (final c in _choices.keys) DropdownMenuItem(value: c, child: Text(c, style: const TextStyle(fontSize: 14))),
-              ],
-              onChanged: _loading || _running ? null : (v) => v == null ? null : _load(v),
-            ),
+            child: _dropdown<String>(_character, '캐릭터', [('', '캐릭터 모름 (키맵 매번 읽음)'), for (final c in _characters) (c, c)],
+                locked ? null : (v) => _pickCharacter(v ?? '')),
           ),
           const SizedBox(width: 8),
-          _button(_loopHere ? '멈춤' : '루프만 실행', _choice == null || _loading ? null : _toggleLoop),
+          SizedBox(
+            width: 120,
+            child: _dropdown<String>(_job, '직업', [for (final j in _jobs) (j, j)], locked ? null : (v) => setState(() => _job = v)),
+          ),
+        ]),
+        Row(children: [
+          Expanded(
+            child: _mapDropdown(locked ? null : (v) => setState(() => _mapId = v)),
+          ),
+          const SizedBox(width: 8),
+          _button('불러오기', locked ? null : _load),
         ]),
         if (_loading) const Text('키맵 불러오는 중… (저장값이 없으면 PC 에서 키세팅 창을 엽니다)', style: TextStyle(fontSize: 12)),
         if (_lastError.isNotEmpty) Text('마지막 실패: $_lastError', style: const TextStyle(fontSize: 12, color: Colors.redAccent)),
+        const Divider(height: 20),
+        Row(children: [
+          Expanded(
+            child: _dropdown<String>(_loopChoice, '루프 돌릴 빌드 (등록된 빌드)', [for (final c in _loopChoices.keys) (c, c)],
+                _running ? null : (v) => setState(() => _loopChoice = v)),
+          ),
+          const SizedBox(width: 8),
+          _button(_loopHere ? '멈춤' : '루프만 실행', _loopChoice == null ? null : _toggleLoop),
+        ]),
       ]),
       trailing: Text(status, style: TextStyle(fontSize: 12, color: _running ? Colors.deepOrange : Colors.grey[700])),
     );
@@ -290,7 +391,7 @@ class _BuildLabScreenState extends State<BuildLabScreen> {
             alignment: Alignment.center,
             color: const Color(0xFF1E2A38),
             child: Text(
-              _mapError ?? (_choice == null ? '빌드를 고르면 미니맵이 나옵니다' : '미니맵 받는 중…'),
+              _mapError ?? '미니맵 받는 중…',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white70, fontSize: 13),
             ),
@@ -456,7 +557,7 @@ class _BuildLabScreenState extends State<BuildLabScreen> {
       padding: const EdgeInsets.all(12),
       children: [
         _buildRunSection(),
-        if (_loaded || _choice != null) ...[
+        if (_loadedOnce) ...[
           _minimapSection(),
           _skillSection(),
           _functionSection(),
