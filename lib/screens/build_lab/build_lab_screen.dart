@@ -37,7 +37,7 @@ class _BuildLabScreenState extends State<BuildLabScreen> {
   List<String> _characters = [];
   Map<String, String> _characterJob = {};
   List<String> _jobs = [];
-  List<({String id, String region, String level})> _maps = [];
+  List<({String id, String region, String level, String name})> _maps = [];
   String _character = '';
   String? _job;
   String? _mapId;
@@ -125,6 +125,7 @@ class _BuildLabScreenState extends State<BuildLabScreen> {
           (
             id: m['map_id'].toString(),
             region: m['region'].toString(),
+            name: (m['name'] ?? m['map_id']).toString(),
             level: 'Lv${m['level']}${m['level'] == m['level_max'] ? '' : '~${m['level_max']}'}',
           ),
       ];
@@ -289,17 +290,17 @@ class _BuildLabScreenState extends State<BuildLabScreen> {
 
   // 지역 제목(선택 불가) 아래에 그 지역 맵을 레벨 순으로. 지역 순서는 가장 낮은 레벨 순 — maps.json 이 레벨 순이라 처음 나온 순서 그대로.
   Widget _mapDropdown(ValueChanged<String?>? onChanged) {
-    final byRegion = <String, List<({String id, String region, String level})>>{};
+    final byRegion = <String, List<({String id, String region, String level, String name})>>{};
     for (final m in _maps) {
       byRegion.putIfAbsent(m.region, () => []).add(m);
     }
     final rows = <({String value, String label, bool header})>[
       for (final e in byRegion.entries) ...[
         (value: '#${e.key}', label: e.key, header: true),
-        for (final m in e.value) (value: m.id, label: '${m.level} · ${m.id}', header: false),
+        for (final m in e.value) (value: m.id, label: '${m.level} · ${m.name}', header: false),
       ],
     ];
-    final selected = {for (final m in _maps) m.id: '${m.region} · ${m.level} · ${m.id}'};
+    final selected = {for (final m in _maps) m.id: '${m.region} · ${m.name} · ${m.level}'};
     return DropdownButton<String>(
       value: selected.containsKey(_mapId) ? _mapId : null,
       hint: Text(_maps.isEmpty ? '맵 목록 받는 중…' : '그란디스 맵', style: const TextStyle(fontSize: 14)),
