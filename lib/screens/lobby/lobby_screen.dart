@@ -90,6 +90,8 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   List<String> _builds = [];
   String _currentMap = '';
   String? _runningBuildFromStatus;
+  // 실행 중인 빌드를 시작할 때 보낸 캐릭터 — 한 빌드를 여러 캐릭터가 쓰면 빌드 이름만으로는 못 가른다 (건의 #43)
+  String _runningCharacter = '';
 
   // 캐릭터명 : 빌드 목록 매핑 (config 화면에서 저장, cloudflare 가 SoT).
   // 이 기기(macros)에 있는 캐릭터로만 좁혀서 사용한다. 한 캐릭터에 빌드(사냥터)가 여럿일 수 있어
@@ -878,6 +880,14 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
     // 아래 역매핑이 빌드명으로 덮어써, 1초마다 고른 캐릭터가 사라지고 Start 에 캐릭터가 안 실렸다.
     if (_choices[_currentChoice]?.build == _currentMap) return;
 
+    // 지금 도는 빌드면 PC 가 알려준 캐릭터로 고른다 — 두 캐릭터가 같은 빌드를 쓰면 아래 역매핑이 모름이라
+    // 빌드 이름이 목록에 한 줄 더 붙었다 (건의 #43)
+    final running = '$_runningCharacter - $_currentMap';
+    if (_currentMap == _runningBuildFromStatus && _choices.containsKey(running)) {
+      _currentChoice = running;
+      return;
+    }
+
     // 매핑에 없거나(수동 실행) 같은 빌드를 공유하는 캐릭터가 둘 이상이라 모호하면
     // 캐릭터명 대신 실제 빌드명을 그대로 라벨로 보여준다.
     _currentChoice = _buildToChoice[_currentMap] ?? _currentMap;
@@ -902,12 +912,14 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
       if (expCycle != null) _cycle = expCycle;
       
       if (runningBuild != null) {
-        _runningBuildFromStatus = runningBuild;
-        if (_builds.contains(runningBuild)) {
-          _currentMap = runningBuild;
+        _runningBuildFromStatus = runningBuild.build;
+        _runningCharacter = runningBuild.character;
+        if (_builds.contains(runningBuild.build)) {
+          _currentMap = runningBuild.build;
         }
       } else {
         _runningBuildFromStatus = null;
+        _runningCharacter = '';
       }
       _resolveCurrentCharacter();
     });

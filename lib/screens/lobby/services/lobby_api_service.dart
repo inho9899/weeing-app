@@ -134,11 +134,15 @@ class LobbyApiService {
 
   /// 현재 실행 중인 빌드명. gateway.py get_running_build → mainAction /weeing/running_build.
   /// 실행 중이 아니면(resp == -1) null.
-  Future<String?> fetchRunningBuild() async {
+  /// 실행 중인 빌드와 그 빌드를 시작할 때 받은 캐릭터 (모르면 '' — 옛 mainAction·수동 실행). 안 돌면 null.
+  Future<({String build, String character})?> fetchRunningBuild() async {
     try {
       final res = await Gateway.call(ip, 'mainAction/weeing/running_build', method: 'GET');
       final resp = Gateway.unwrap(res);
-      if (resp is String && resp.isNotEmpty && resp != 'None') return resp;
+      if (resp is String && resp.isNotEmpty && resp != 'None') {
+        final character = res.statusCode == 200 ? (jsonDecode(res.body) as Map)['character'] : null;
+        return (build: resp, character: character is String ? character : '');
+      }
       return null;
     } catch (_) {
       return null;
