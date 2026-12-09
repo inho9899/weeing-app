@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 /// 탐지기를 끄면 봇이 풀지 않고 멈춘다(사람이 풀고 재개).
 const runStepGroups = <String, Map<String, String>>{
   'preprocess': {
-    // 끄면 봇이 기억해 둔 키세팅 대신 매번 키세팅 창을 열어 다시 읽는다
-    'keymap_cache': '키세팅 저장값 사용 (끄면 매번 새로 읽음)',
+    // 봇은 skip 에 이 키가 있으면 저장값 대신 키세팅 창을 열어 다시 읽는다.
+    // 다른 항목과 ON/OFF 감각을 맞추려고 앱에서만 뒤집어 보여준다 (_invertedSteps)
+    'keymap_cache': '키세팅 새로 읽기',
     'luna_petite': '루나 쁘띠 펫 확인',
     'arcane_quest': '일퀘 (아케인리버)',
     'daily_quest': '일퀘 (그란디스)',
@@ -33,11 +34,21 @@ const runStepGroups = <String, Map<String, String>>{
   },
 };
 
+/// skip 에 들어 있을 때 "켜짐" 인 항목. 봇 키 의미는 그대로 두고 앱 스위치만 뒤집는다
+/// (keymap_cache 가 skip 에 있으면 봇이 키세팅을 새로 읽음 = "새로 읽기" ON).
+const _invertedSteps = {'keymap_cache'};
+
+/// 그룹 전체 OFF 스위치를 다는 그룹
+const _groupToggleGroups = {'preprocess', 'postprocess'};
+
 /// [skip] 에 든 단계의 이름 — 로비에 "꺼짐: …" 으로 보여줄 때 쓴다.
+/// 뒤집힌 항목은 skip 에 있으면 오히려 켜진 것이라 "켜짐" 을 붙여 보여준다
+/// (기본값인 꺼짐 상태는 평소 상태라 굳이 보여주지 않는다).
 List<String> runStepLabels(List<String> skip) => [
       for (final steps in runStepGroups.values)
         for (final e in steps.entries)
-          if (skip.contains(e.key)) e.value,
+          if (skip.contains(e.key))
+            _invertedSteps.contains(e.key) ? '${e.value} 켜짐' : e.value,
     ];
 
 /// [character] 의 준비·정리 단계 스위치. 바꿀 때마다 끈 단계 목록을 [onChanged] 로 넘긴다
@@ -80,8 +91,34 @@ class _RunOptionsSheet extends StatefulWidget {
 class _RunOptionsSheetState extends State<_RunOptionsSheet> {
   late final Set<String> _skip = widget.skip.toSet();
 
+  /// 화면 스위치 값. 뒤집힌 항목은 skip 에 있어야 ON 이다.
+  bool _isOn(String key) =>
+      _invertedSteps.contains(key) ? _skip.contains(key) : !_skip.contains(key);
+
+  void _setStep(String key, bool on) {
+    if (on != _invertedSteps.contains(key)) {
+      _skip.remove(key);
+    } else {
+      _skip.add(key);
+    }
+  }
+
   void _toggle(String key, bool on) {
-    setState(() => on ? _skip.remove(key) : _skip.add(key));
+    setState(() => _setStep(key, on));
+    widget.onChanged(_skip.toList());
+  }
+
+  /// 그룹의 세부 항목이 전부 꺼져 있으면 그룹 OFF 로 본다 (따로 저장하지 않고 skip 으로 판단)
+  bool _groupOn(Map<String, String> steps) => steps.keys.any(_isOn);
+
+  void _toggleGroup(Map<String, String> steps, bool on) {
+    // 끄면 세부 항목을 모두 끄고(키매핑은 새로 읽기 꺼짐 = 저장값 사용),
+    // 켜면 모두 기본 상태로 되돌린다 (뒤집힌 항목의 기본은 OFF)
+    setState(() {
+      for (final key in steps.keys) {
+        _setStep(key, on && !_invertedSteps.contains(key));
+      }
+    });
     widget.onChanged(_skip.toList());
   }
 
@@ -107,17 +144,33 @@ class _RunOptionsSheetState extends State<_RunOptionsSheet> {
               const SizedBox(height: 12),
               const Divider(height: 1),
               const SizedBox(height: 12),
-              Text(
-                group.key,
-                style: TextStyle(fontSize: 13, color: Colors.grey[700]),
-              ),
+              if (_groupToggleGroups.contains(group.key))
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(
+                    '${group.key} 전체',
+                    style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                  ),
+                  value: _groupOn(group.value),
+                  onChanged: (on) => _toggleGroup(group.value, on),
+                )
+              else
+                Text(
+                  group.key,
+                  style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                ),
               for (final step in group.value.entries)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   title: Text(step.value, style: const TextStyle(fontSize: 15)),
-                  value: !_skip.contains(step.key),
-                  onChanged: (on) => _toggle(step.key, on),
+                  value: _isOn(step.key),
+                  // 그룹 전체 OFF 면 세부 항목은 회색으로 막는다
+                  onChanged: _groupToggleGroups.contains(group.key) &&
+                          !_groupOn(group.value)
+                      ? null
+                      : (on) => _toggle(step.key, on),
                 ),
             ],
           ],
