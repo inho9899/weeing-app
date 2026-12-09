@@ -22,6 +22,11 @@ class MouseMode extends StatefulWidget {
   /// 스트림 뷰 사이즈 (경계 계산용)
   final Size? streamViewSize;
 
+  /// 한 손가락 드래그 시작·이동량·끝. 화면 쪽이 영상 위에 예상 포인터를 그리는 데 쓴다 (건의 #45).
+  final VoidCallback? onDragStart;
+  final void Function(int dx, int dy)? onDragMove;
+  final VoidCallback? onDragEnd;
+
   const MouseMode({
     super.key,
     required this.input,
@@ -31,6 +36,9 @@ class MouseMode extends StatefulWidget {
     this.initialScale = 1.0,
     this.initialOffset = Offset.zero,
     this.streamViewSize,
+    this.onDragStart,
+    this.onDragMove,
+    this.onDragEnd,
   });
 
   @override
@@ -60,6 +68,7 @@ class _MouseModeState extends State<MouseMode> {
   // 새 TLS 핸드셰이크였다.
   void _sendMouseMove(int dx, int dy) {
     widget.input.moveBy(dx, dy);
+    widget.onDragMove?.call(dx, dy);
   }
 
   void _sendMouseClick(String button) {
@@ -206,6 +215,7 @@ class _MouseModeState extends State<MouseMode> {
                 _startOffset = _currentOffset;
                 _startFocalPoint = details.focalPoint;
                 _isPinching = details.pointerCount >= 2;
+                if (!_isPinching) widget.onDragStart?.call();
               },
               onScaleUpdate: (details) {
                 if (details.pointerCount == 1 && !_isPinching) {
@@ -230,6 +240,7 @@ class _MouseModeState extends State<MouseMode> {
               },
               onScaleEnd: (details) {
                 _isPinching = false;
+                widget.onDragEnd?.call();
               },
               child: Center(
                 child: Column(
