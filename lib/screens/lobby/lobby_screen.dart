@@ -128,7 +128,6 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   // 손가락을 댈 때 PC 커서 위치를 한 번 받아 보낸 이동량을 더해 영상 위에 바로 점으로 그린다.
   // 마우스 가속·창 가두기로 조금씩 틀어지니 손 떼고 잠시 뒤 실제 위치로 다시 맞추고 숨긴다.
   Offset? _ghostPc;
-  Offset _ghostPending = Offset.zero; // 시작 위치를 받기 전에 보낸 이동량
   int _ghostGen = 0; // 새 드래그가 시작되면 이전 드래그의 늦은 응답·타이머를 버린다
 
   /// 영상의 가로:세로. 제목줄까지 보내면 16:9 가 아니라(1366x798) 16:9 칸에 꽉 채우면 위아래가 잘린다.
@@ -1055,24 +1054,19 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
 
   void _onGhostDragStart() {
     final gen = ++_ghostGen;
-    _ghostPending = Offset.zero;
     unawaited(_api.fetchCursorPos().then((pos) {
       if (!mounted || gen != _ghostGen || pos == null) return;
-      // 응답을 기다리는 동안 보낸 이동량까지 더해야 손가락 위치와 맞는다
-      setState(() => _ghostPc = _clampGhost(
-          Offset(pos.x.toDouble(), pos.y.toDouble()) + _ghostPending));
-      _ghostPending = Offset.zero;
+      // 응답을 기다리는 동안 보낸 이동은 데이터채널로 PC 에 이미 들어가 이 위치에 반영돼 있다.
+      // 여기에 그 이동량을 또 더하면 드래그 방향으로 밀린 채 시작하므로, 이후 이동만 더한다.
+      setState(() => _ghostPc = _clampGhost(Offset(pos.x.toDouble(), pos.y.toDouble())));
     }));
   }
 
   void _onGhostDragMove(int dx, int dy) {
-    final d = Offset(dx.toDouble(), dy.toDouble());
     final cur = _ghostPc;
-    if (cur == null) {
-      _ghostPending += d;
-      return;
-    }
-    setState(() => _ghostPc = _clampGhost(cur + d));
+    // 시작 위치를 받기 전 이동은 버린다 — 받을 위치에 이미 들어가 있다
+    if (cur == null) return;
+    setState(() => _ghostPc = _clampGhost(cur + Offset(dx.toDouble(), dy.toDouble())));
   }
 
   void _onGhostDragEnd() {
