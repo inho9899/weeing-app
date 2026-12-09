@@ -124,13 +124,6 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   int _captureX = 0;
   int _captureY = 0;
 
-  // 트랙패드 모드 예상 포인터 (PC 화면 좌표, 건의 #45). 영상 속 커서는 영상 지연만큼 늦으니,
-  // 손가락을 댈 때 PC 커서 위치를 한 번 받아 보낸 이동량을 더해 영상 위에 바로 점으로 그린다.
-  // 마우스 가속·창 가두기로 조금씩 틀어지니 손 떼고 잠시 뒤 실제 위치로 다시 맞추고 숨긴다.
-  Offset? _ghostPc;
-  int _ghostGen = 0; // 새 드래그가 시작되면 이전 드래그의 늦은 응답·타이머를 버린다
-  Offset _ghostPending = Offset.zero; // 시작 위치를 받기 전에 보낸 이동량 — 받으면 더한다
-
   /// 영상의 가로:세로. 제목줄까지 보내면 16:9 가 아니라(1366x798) 16:9 칸에 꽉 채우면 위아래가 잘린다.
   double get _videoAspect {
     final w = _renderer.value.width, h = _renderer.value.height;
@@ -1042,70 +1035,6 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// 예상 포인터를 캡처 영역 안으로 가둔다 — 게임이 커서를 창 밖으로 못 나가게 하고, 영상 밖은 그릴 수도 없다.
-  Offset _clampGhost(Offset pc) {
-    final sw = _renderer.value.width;
-    final sh = _renderer.value.height;
-    if (sw <= 0 || sh <= 0) return pc;
-    return Offset(
-      pc.dx.clamp(_captureX.toDouble(), (_captureX + sw - 1).toDouble()),
-      pc.dy.clamp(_captureY.toDouble(), (_captureY + sh - 1).toDouble()),
-    );
-  }
-
-  void _onGhostDragStart() {
-    final gen = ++_ghostGen;
-    _ghostPending = Offset.zero;
-    unawaited(_api.fetchCursorPos().then((pos) {
-      if (!mounted || gen != _ghostGen || pos == null) return;
-      // 응답을 기다리는 동안 보낸 이동량을 더해 시작한다 (건의 #58 수정은 관리자 요청으로 롤백)
-      setState(() => _ghostPc = _clampGhost(Offset(pos.x.toDouble(), pos.y.toDouble()) + _ghostPending));
-    }));
-  }
-
-  void _onGhostDragMove(int dx, int dy) {
-    final d = Offset(dx.toDouble(), dy.toDouble());
-    final cur = _ghostPc;
-    // 시작 위치를 아직 못 받았으면 이동량을 쌓아 두었다가 받을 때 더한다
-    if (cur == null) {
-      _ghostPending += d;
-      return;
-    }
-    setState(() => _ghostPc = _clampGhost(cur + d));
-  }
-
-  void _onGhostDragEnd() {
-    final gen = _ghostGen;
-    // 밀린 이동이 PC 에 다 들어갈 시간을 두고 실제 위치로 다시 맞춘 뒤, 영상이 따라올 즈음 숨긴다
-    Future.delayed(const Duration(milliseconds: 400), () async {
-      if (!mounted || gen != _ghostGen || _ghostPc == null) return;
-      final pos = await _api.fetchCursorPos();
-      if (!mounted || gen != _ghostGen) return;
-      if (pos != null) {
-        setState(() => _ghostPc = _clampGhost(Offset(pos.x.toDouble(), pos.y.toDouble())));
-      }
-      await Future.delayed(const Duration(milliseconds: 800));
-      if (!mounted || gen != _ghostGen) return;
-      setState(() => _ghostPc = null);
-    });
-  }
-
-  /// PC 화면 좌표 → 스트림 뷰 안 좌표. [_sendVideoMouse]·[_transformTouchToStreamCoord] 의 역변환.
-  Offset? _ghostToView(double viewWidth, double viewHeight) {
-    final pc = _ghostPc;
-    final sw = _renderer.value.width;
-    final sh = _renderer.value.height;
-    if (pc == null || sw <= 0 || sh <= 0) return null;
-    final sx = (pc.dx - _captureX) / sw * viewWidth;
-    final sy = (pc.dy - _captureY) / sh * viewHeight;
-    final cx = viewWidth / 2;
-    final cy = viewHeight / 2;
-    return Offset(
-      (sx - cx) * _streamScale + cx + _streamOffset.dx,
-      (sy - cy) * _streamScale + cy + _streamOffset.dy,
-    );
-  }
-
   Widget _buildTouchableStreamView() {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1152,24 +1081,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
                 scale: _streamScale,
                 offset: _streamOffset,
               ),
-              // 트랙패드 예상 포인터 (건의 #45)
-              if (_ghostToView(viewWidth, viewHeight) case final p?)
-                if (p.dx >= 0 && p.dy >= 0 && p.dx <= viewWidth && p.dy <= viewHeight)
-                  Positioned(
-                    left: p.dx - 6,
-                    top: p.dy - 6,
-                    child: IgnorePointer(
-                      child: Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: Colors.redAccent.withOpacity(0.85),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
-                        ),
-                      ),
-                    ),
-                  ),
+              // 트랙패드 예상 포인터(빨간점, 건의 #45)는 실제 도착점과 안 맞아 관리자 요청으로 뺌 (건의 #58)
             ],
           ),
         );
@@ -1467,9 +1379,6 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
               streamViewSize: _streamViewSize,
               onScaleChanged: (s) => setState(() => _streamScale = s),
               onOffsetChanged: (o) => setState(() => _streamOffset = o),
-              onDragStart: _onGhostDragStart,
-              onDragMove: _onGhostDragMove,
-              onDragEnd: _onGhostDragEnd,
             ),
           ),
           const SizedBox(height: 24),

@@ -258,19 +258,6 @@ class LobbyApiService {
 
   // ── inputHandler (마우스) ──
 
-  /// PC 마우스 커서의 화면 절대 좌표 (inputHandler `/mouse/pos`). 못 읽으면 null.
-  /// 트랙패드 모드의 예상 포인터가 시작점·손 뗀 뒤 다시 맞추기에 쓴다 (건의 #45).
-  Future<({int x, int y})?> fetchCursorPos() async {
-    try {
-      final res = await Gateway.call(ip, 'inputHandler/mouse/pos', method: 'GET');
-      final resp = Gateway.unwrap(res);
-      if (resp is Map && resp['x'] is num && resp['y'] is num) {
-        return (x: (resp['x'] as num).toInt(), y: (resp['y'] as num).toInt());
-      }
-    } catch (_) {}
-    return null;
-  }
-
   /// 영상 절대좌표 이동. gateway.py mouse_move → inputHandler /mouse/move?x=&y=
   Future<void> mouseMove(int x, int y) async {
     try {
