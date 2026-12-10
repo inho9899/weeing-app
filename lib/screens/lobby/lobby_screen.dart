@@ -92,6 +92,8 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   String? _runningBuildFromStatus;
   // 실행 중인 빌드를 시작할 때 보낸 캐릭터 — 한 빌드를 여러 캐릭터가 쓰면 빌드 이름만으로는 못 가른다 (건의 #43)
   String _runningCharacter = '';
+  // Start 버튼 테두리 색 — 1초 폴링에서 mainAction·intrAction 상태로 정한다 (건의 #74)
+  LobbyRunState _runState = LobbyRunState.off;
 
   // 캐릭터명 : 빌드 목록 매핑 (config 화면에서 저장, cloudflare 가 SoT).
   // 이 기기(macros)에 있는 캐릭터로만 좁혀서 사용한다. 한 캐릭터에 빌드(사냥터)가 여럿일 수 있어
@@ -896,8 +898,13 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   /// cycle(statusChecker) 과 running_build(mainAction) 폴링 (1초마다, 진입 시 1회 포함)
   Future<void> _fetchCycleAndBuild() async {
     // cycle 은 statusChecker/status/get, running_build 는 mainAction/weeing/running_build
-    final parsed = await _api.fetchStatus();
-    final runningBuild = await _api.fetchRunningBuild();
+    // 상태 조회가 넷이라 차례로 부르면 1초를 넘길 수 있어 한꺼번에 보낸다
+    final (parsed, runningBuild, weeingStatus, intrRunning) = await (
+      _api.fetchStatus(),
+      _api.fetchRunningBuild(),
+      _api.fetchWeeingStatus(),
+      _api.fetchIntrRunning(),
+    ).wait;
 
     int? expCycle;
     if (parsed != null && parsed.containsKey('exp_cycle')) {
@@ -921,6 +928,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
         _runningBuildFromStatus = null;
         _runningCharacter = '';
       }
+      _runState = _runStateOf(weeingStatus, intrRunning, runningBuild != null);
       _resolveCurrentCharacter();
     });
 
@@ -928,6 +936,22 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
       if (expCycle != null) _cycleCtrl.jumpToItem(_cycle);
       _initialStatusFetched = true;
     }
+  }
+
+  /// 시작 대기 > 실행(인터럽트 여부) > 마지막 시작 실패 > 꺼짐 순으로 본다.
+  /// /weeing/status 가 없는 옛 mainAction 이면 running_build 유무로만 사냥 중·꺼짐을 가른다.
+  static LobbyRunState _runStateOf(
+      Map<String, dynamic>? weeing, bool? intrRunning, bool hasRunningBuild) {
+    if (weeing == null) {
+      return hasRunningBuild ? LobbyRunState.running : LobbyRunState.off;
+    }
+    if (weeing['starting'] == true) return LobbyRunState.waiting;
+    if (weeing['running'] == true) {
+      return intrRunning == true ? LobbyRunState.interrupt : LobbyRunState.running;
+    }
+    final lastError = weeing['last_error'];
+    if (lastError is String && lastError.isNotEmpty) return LobbyRunState.failed;
+    return LobbyRunState.off;
   }
 
   /// 시간 동기화 (1분마다) - running thread가 없을 때만 현재 시간으로 업데이트
@@ -948,13 +972,29 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
 
   Future<void> _handleStart() async {
     if (_currentMap.isEmpty) return;
-    await _api.start(_currentMap, _startHour, _startMinute,
+    // 누른 순간 값을 잡아 둔다 — 응답을 기다리는 사이 1분 동기화·폴링이 바꿀 수 있다
+    final label = _currentChoice.isNotEmpty ? _currentChoice : _currentMap;
+    final hour = _startHour, minute = _startMinute;
+    final now = DateTime.now();
+    final when = hour == now.hour && minute == now.minute
+        ? '바로 시작'
+        : '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')} 예약';
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await _api.start(_currentMap, hour, minute,
         character: _selectedCharacter, skip: _currentSkip);
+    // 눌러도 먹혔는지 알 수 없어서, 무슨 명령이 갔는지 띄운다 (건의 #74)
+    messenger.showSnackBar(SnackBar(
+      content: Text(ok ? '시작 전달됨: $label / $when' : '시작 전달 실패: $label'),
+    ));
     _fetchCycleAndBuild();
   }
 
   Future<void> _handlePause() async {
-    await _api.pause();
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await _api.pause();
+    messenger.showSnackBar(SnackBar(
+      content: Text(ok ? '일시정지 전달됨 — Start 누르면 재개' : '일시정지 전달 실패'),
+    ));
     _fetchCycleAndBuild();
   }
 
@@ -1330,6 +1370,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
             onStart: _handleStart,
             onPause: _handlePause,
             onEscape: _handleEscape,
+            runState: _runState,
             cycle: CycleControl(
               value: _cycle,
               controller: _cycleCtrl,

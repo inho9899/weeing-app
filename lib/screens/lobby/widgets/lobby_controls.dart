@@ -1,4 +1,50 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
+/// PC 의 지금 상태. Start 버튼 테두리 색·돌아가는 속도로 보여준다 (건의 #74 — 눌러도 먹혔는지 몰랐음).
+enum LobbyRunState {
+  /// 빌드 없음
+  off,
+
+  /// 시작 시각을 기다리거나 키맵을 읽는 중 (mainAction status starting)
+  waiting,
+
+  /// 사냥 중 (인터럽트 없음)
+  running,
+
+  /// 룬·거탐·일시정지 등 인터럽트 처리 중 (intrAction status running)
+  interrupt,
+
+  /// 마지막 시작이 실패함 (mainAction last_error)
+  failed,
+}
+
+extension LobbyRunStateLook on LobbyRunState {
+  Color get color => switch (this) {
+        LobbyRunState.off => Colors.grey,
+        LobbyRunState.waiting => Colors.blue,
+        LobbyRunState.running => Colors.green,
+        LobbyRunState.interrupt => Colors.orange,
+        LobbyRunState.failed => Colors.red,
+      };
+
+  String get label => switch (this) {
+        LobbyRunState.off => '꺼짐',
+        LobbyRunState.waiting => '예약 대기',
+        LobbyRunState.running => '사냥 중',
+        LobbyRunState.interrupt => '인터럽트 처리 중',
+        LobbyRunState.failed => '시작 실패',
+      };
+
+  /// 한 바퀴 도는 시간. null 이면 안 돈다 (꺼짐·실패).
+  Duration? get period => switch (this) {
+        LobbyRunState.waiting => const Duration(milliseconds: 3000),
+        LobbyRunState.running => const Duration(milliseconds: 1500),
+        LobbyRunState.interrupt => const Duration(milliseconds: 600),
+        _ => null,
+      };
+}
 
 class LobbyControls extends StatelessWidget {
   final List<String> builds;
@@ -27,6 +73,9 @@ class LobbyControls extends StatelessWidget {
   /// Start 를 누르지 않게 한다.
   final String? optionsSummary;
 
+  /// Start 버튼 테두리로 보여줄 PC 상태.
+  final LobbyRunState runState;
+
   const LobbyControls({
     super.key,
     required this.builds,
@@ -41,6 +90,7 @@ class LobbyControls extends StatelessWidget {
     this.hint,
     this.onOptionsTap,
     this.optionsSummary,
+    this.runState = LobbyRunState.off,
   });
 
   @override
@@ -80,23 +130,44 @@ class LobbyControls extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: _greyButton(label: 'Start', onTap: onStart),
+              child: _RunStateRing(
+                state: runState,
+                child: _greyButton(label: 'Start', onTap: onStart),
+              ),
+            ),
+            const SizedBox(width: 12),
+            // Start 테두리(3px)만큼 띄워 세 버튼 크기를 맞춘다
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(3),
+                child: _greyButton(label: 'Pause', onTap: onPause),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _greyButton(label: 'Pause', onTap: onPause),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _greyButton(
-                label: 'Escape',
-                onTap: onEscape,
-                color: const Color(0xFFB23B3B),   // 사냥을 끝내는 버튼이라 다른 둘과 구분한다
+              child: Padding(
+                padding: const EdgeInsets.all(3),
+                child: _greyButton(
+                  label: 'Escape',
+                  onTap: onEscape,
+                  color: const Color(0xFFB23B3B),   // 사냥을 끝내는 버튼이라 다른 둘과 구분한다
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Icon(Icons.circle, size: 10, color: runState.color),
+            const SizedBox(width: 6),
+            Text(
+              runState.label,
+              style: TextStyle(fontSize: 13, color: runState.color, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(child: cycle),
@@ -171,6 +242,92 @@ class LobbyControls extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 버튼 둘레의 상태 테두리. 돌 때는 한쪽만 진한 그라데이션을 돌리고,
+/// 실패면 멈춘 채 깜빡이고, 꺼짐이면 옅은 회색 테두리만 둔다.
+class _RunStateRing extends StatefulWidget {
+  final LobbyRunState state;
+  final Widget child;
+
+  const _RunStateRing({required this.state, required this.child});
+
+  @override
+  State<_RunStateRing> createState() => _RunStateRingState();
+}
+
+class _RunStateRingState extends State<_RunStateRing> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(vsync: this);
+
+  @override
+  void initState() {
+    super.initState();
+    _apply();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RunStateRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 1초 폴링마다 같은 상태로 다시 그려지므로, 상태가 바뀔 때만 애니메이션을 다시 건다
+    if (oldWidget.state != widget.state) _apply();
+  }
+
+  void _apply() {
+    _ctrl.stop();
+    final period = widget.state.period;
+    if (period != null) {
+      _ctrl.duration = period;
+      _ctrl.repeat();
+    } else if (widget.state == LobbyRunState.failed) {
+      _ctrl.duration = const Duration(milliseconds: 600);
+      _ctrl.repeat(reverse: true);
+    } else {
+      _ctrl.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.state.color;
+    return AnimatedBuilder(
+      animation: _ctrl,
+      child: widget.child,
+      builder: (context, child) {
+        final BoxDecoration decoration;
+        if (widget.state.period != null) {
+          decoration = BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            gradient: SweepGradient(
+              colors: [color.withValues(alpha: 0.05), color, color.withValues(alpha: 0.05)],
+              stops: const [0.0, 0.5, 1.0],
+              transform: GradientRotation(_ctrl.value * 2 * math.pi),
+            ),
+          );
+        } else if (widget.state == LobbyRunState.failed) {
+          decoration = BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            color: color.withValues(alpha: 0.25 + 0.75 * _ctrl.value),
+          );
+        } else {
+          decoration = BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            color: color.withValues(alpha: 0.3),
+          );
+        }
+        return Container(
+          padding: const EdgeInsets.all(3),
+          decoration: decoration,
+          child: child,
+        );
+      },
     );
   }
 }
