@@ -149,6 +149,29 @@ class LobbyApiService {
     }
   }
 
+  /// 시작 대기·실행 여부와 마지막 시작 실패 이유. mainAction /weeing/status 의 resp
+  /// ({starting, running, last_error, ...}). 못 읽으면(옛 mainAction·네트워크) null.
+  Future<Map<String, dynamic>?> fetchWeeingStatus() async {
+    try {
+      final res = await Gateway.call(ip, 'mainAction/weeing/status', method: 'GET');
+      final resp = Gateway.unwrap(res);
+      if (resp is Map) return Map<String, dynamic>.from(resp);
+    } catch (_) {}
+    return null;
+  }
+
+  /// 룬·거탐·일시정지 같은 인터럽트를 처리하는 중인지. intrAction /status 의 status 가
+  /// "running" 이면 true. resp 옆 키라 본문을 직접 읽는다. 못 읽으면 null.
+  Future<bool?> fetchIntrRunning() async {
+    try {
+      final res = await Gateway.call(ip, 'intrAction/status', method: 'GET');
+      if (res.statusCode != 200) return null;
+      final body = jsonDecode(res.body);
+      if (body is Map && body['status'] is String) return body['status'] == 'running';
+    } catch (_) {}
+    return null;
+  }
+
   // ── streaming ──
 
   /// 스트리머가 캡처하는 영역의 왼쪽 위 (PC 화면 좌표) — streaming /streamer/info 의 x, y.
