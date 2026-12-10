@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// PC 의 지금 상태. Start 버튼 테두리 색·돌아가는 속도로 보여준다 (건의 #74 — 눌러도 먹혔는지 몰랐음).
+/// PC 의 지금 상태. 로비 화면 전체 테두리 색·돌아가는 속도로 보여준다 (건의 #74 — 눌러도 먹혔는지 몰랐음).
 enum LobbyRunState {
   /// 빌드 없음
   off,
@@ -73,7 +73,7 @@ class LobbyControls extends StatelessWidget {
   /// Start 를 누르지 않게 한다.
   final String? optionsSummary;
 
-  /// Start 버튼 테두리로 보여줄 PC 상태.
+  /// 버튼 아래 상태 글자로 보여줄 PC 상태 (테두리는 화면 전체에 LobbyRunStateBorder 로).
   final LobbyRunState runState;
 
   const LobbyControls({
@@ -127,31 +127,18 @@ class LobbyControls extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 12),
+        // 상태 테두리는 버튼이 아니라 로비 화면 전체에 두른다 (LobbyRunStateBorder, 건의 #74 — 버튼만 돌면 잘 안 보임)
         Row(
           children: [
-            Expanded(
-              child: _RunStateRing(
-                state: runState,
-                child: _greyButton(label: 'Start', onTap: onStart),
-              ),
-            ),
+            Expanded(child: _greyButton(label: 'Start', onTap: onStart)),
             const SizedBox(width: 12),
-            // Start 테두리(3px)만큼 띄워 세 버튼 크기를 맞춘다
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(3),
-                child: _greyButton(label: 'Pause', onTap: onPause),
-              ),
-            ),
+            Expanded(child: _greyButton(label: 'Pause', onTap: onPause)),
             const SizedBox(width: 12),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(3),
-                child: _greyButton(
-                  label: 'Escape',
-                  onTap: onEscape,
-                  color: const Color(0xFFB23B3B),   // 사냥을 끝내는 버튼이라 다른 둘과 구분한다
-                ),
+              child: _greyButton(
+                label: 'Escape',
+                onTap: onEscape,
+                color: const Color(0xFFB23B3B),   // 사냥을 끝내는 버튼이라 다른 둘과 구분한다
               ),
             ),
           ],
@@ -246,19 +233,20 @@ class LobbyControls extends StatelessWidget {
   }
 }
 
-/// 버튼 둘레의 상태 테두리. 돌 때는 한쪽만 진한 그라데이션을 돌리고,
-/// 실패면 멈춘 채 깜빡이고, 꺼짐이면 옅은 회색 테두리만 둔다.
-class _RunStateRing extends StatefulWidget {
+/// 화면 전체 둘레의 상태 테두리 (건의 #74 — 버튼에서만 돌면 잘 안 보여서 화면 가장자리로 옮김).
+/// 돌 때는 한쪽만 진한 그라데이션을 돌리고, 실패면 멈춘 채 깜빡이고,
+/// 꺼짐이면 옅은 회색 테두리만 둔다. 터치는 막지 않도록 child 위에 선만 그린다.
+class LobbyRunStateBorder extends StatefulWidget {
   final LobbyRunState state;
   final Widget child;
 
-  const _RunStateRing({required this.state, required this.child});
+  const LobbyRunStateBorder({super.key, required this.state, required this.child});
 
   @override
-  State<_RunStateRing> createState() => _RunStateRingState();
+  State<LobbyRunStateBorder> createState() => _LobbyRunStateBorderState();
 }
 
-class _RunStateRingState extends State<_RunStateRing> with SingleTickerProviderStateMixin {
+class _LobbyRunStateBorderState extends State<LobbyRunStateBorder> with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl = AnimationController(vsync: this);
 
   @override
@@ -268,7 +256,7 @@ class _RunStateRingState extends State<_RunStateRing> with SingleTickerProviderS
   }
 
   @override
-  void didUpdateWidget(covariant _RunStateRing oldWidget) {
+  void didUpdateWidget(covariant LobbyRunStateBorder oldWidget) {
     super.didUpdateWidget(oldWidget);
     // 1초 폴링마다 같은 상태로 다시 그려지므로, 상태가 바뀔 때만 애니메이션을 다시 건다
     if (oldWidget.state != widget.state) _apply();
@@ -296,38 +284,43 @@ class _RunStateRingState extends State<_RunStateRing> with SingleTickerProviderS
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.state.color;
-    return AnimatedBuilder(
-      animation: _ctrl,
-      child: widget.child,
-      builder: (context, child) {
-        final BoxDecoration decoration;
-        if (widget.state.period != null) {
-          decoration = BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
-            gradient: SweepGradient(
-              colors: [color.withValues(alpha: 0.05), color, color.withValues(alpha: 0.05)],
-              stops: const [0.0, 0.5, 1.0],
-              transform: GradientRotation(_ctrl.value * 2 * math.pi),
-            ),
-          );
-        } else if (widget.state == LobbyRunState.failed) {
-          decoration = BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
-            color: color.withValues(alpha: 0.25 + 0.75 * _ctrl.value),
-          );
-        } else {
-          decoration = BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
-            color: color.withValues(alpha: 0.3),
-          );
-        }
-        return Container(
-          padding: const EdgeInsets.all(3),
-          decoration: decoration,
-          child: child,
-        );
-      },
+    // 테두리만 매 프레임 다시 그리고 화면(영상 등)은 다시 그리지 않게 RepaintBoundary 로 나눈다
+    return CustomPaint(
+      foregroundPainter: _RunStateBorderPainter(state: widget.state, anim: _ctrl),
+      child: RepaintBoundary(child: widget.child),
     );
   }
+}
+
+class _RunStateBorderPainter extends CustomPainter {
+  final LobbyRunState state;
+  final Animation<double> anim;
+
+  _RunStateBorderPainter({required this.state, required this.anim}) : super(repaint: anim);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const width = 5.0;
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(rect.deflate(width / 2), const Radius.circular(14));
+    final color = state.color;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width;
+    if (state.period != null) {
+      paint.shader = SweepGradient(
+        colors: [color.withValues(alpha: 0.05), color, color.withValues(alpha: 0.05)],
+        stops: const [0.0, 0.5, 1.0],
+        transform: GradientRotation(anim.value * 2 * math.pi),
+      ).createShader(rect);
+    } else if (state == LobbyRunState.failed) {
+      paint.color = color.withValues(alpha: 0.25 + 0.75 * anim.value);
+    } else {
+      paint.color = color.withValues(alpha: 0.3);
+    }
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RunStateBorderPainter old) => old.state != state || old.anim != anim;
 }
