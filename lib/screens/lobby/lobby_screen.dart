@@ -1456,14 +1456,18 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
     return Scaffold(
       backgroundColor: bgColor,
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: switch (_inputMode) {
-              _InputMode.normal => _buildNormalLayout(),
-              _InputMode.trackpad => _buildTrackpadLayout(),
-              _InputMode.keyboard => _buildKeyboardLayout(),
-            },
+        // PC 상태 테두리를 화면 전체 가장자리에 두른다 (건의 #74 — Start 버튼에서만 돌면 잘 안 보임)
+        child: LobbyRunStateBorder(
+          state: _runState,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: switch (_inputMode) {
+                _InputMode.normal => _buildNormalLayout(),
+                _InputMode.trackpad => _buildTrackpadLayout(),
+                _InputMode.keyboard => _buildKeyboardLayout(),
+              },
+            ),
           ),
         ),
       ),
