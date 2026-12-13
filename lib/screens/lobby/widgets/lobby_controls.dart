@@ -69,10 +69,6 @@ class LobbyControls extends StatelessWidget {
   /// (캐릭터를 안 골랐거나, 표시값이 캐릭터가 아니라 빌드명일 때).
   final VoidCallback? onOptionsTap;
 
-  /// 끈 단계가 있을 때 드롭다운 아래에 보여줄 한 줄 (예: "꺼짐: 도핑"). 꺼둔 걸 잊고
-  /// Start 를 누르지 않게 한다.
-  final String? optionsSummary;
-
   /// 버튼 아래 상태 글자로 보여줄 PC 상태 (테두리는 화면 전체에 LobbyRunStateBorder 로).
   final LobbyRunState runState;
 
@@ -89,7 +85,6 @@ class LobbyControls extends StatelessWidget {
     this.itemLabels,
     this.hint,
     this.onOptionsTap,
-    this.optionsSummary,
     this.runState = LobbyRunState.off,
   });
 
@@ -119,13 +114,6 @@ class LobbyControls extends StatelessWidget {
             ),
           ],
         ),
-        if (optionsSummary != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            optionsSummary!,
-            style: const TextStyle(fontSize: 13, color: Colors.deepOrange),
-          ),
-        ],
         const SizedBox(height: 12),
         // 상태 테두리는 버튼이 아니라 로비 화면 전체에 두른다 (LobbyRunStateBorder, 건의 #74 — 버튼만 돌면 잘 안 보임)
         Row(

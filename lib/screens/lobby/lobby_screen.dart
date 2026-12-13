@@ -1364,9 +1364,6 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
               });
             },
             onOptionsTap: _selectedCharacter.isEmpty ? null : _openRunOptions,
-            optionsSummary: _currentSkip.isEmpty
-                ? null
-                : '꺼짐: ${runStepLabels(_currentSkip).join(', ')}',
             onStart: _handleStart,
             onPause: _handlePause,
             onEscape: _handleEscape,
