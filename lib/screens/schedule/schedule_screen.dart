@@ -193,7 +193,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         start: _plan.start,
         characters: characters,
         builds: _characterToBuilds,
-        skips: _skipByCharacter,
       );
       _dirty = true;
     });
@@ -208,7 +207,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   void _setChoice(ScheduleBlock block, ({String character, String build}) choice) {
     block.character = choice.character;
     block.build = choice.build;
-    block.skip = List<String>.from(_skipByCharacter[choice.character] ?? const []);
   }
 
   void _remove(int index) {
@@ -232,15 +230,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     });
   }
 
+  /// 로비와 같은 캐릭터 설정(프록시 run_skips)을 바로 저장한다. 스케줄은 돌릴 때 이 값을 읽으므로 스케줄 저장과 상관없다.
   void _openOptions(ScheduleBlock block) {
+    final character = block.character;
     showRunOptionsSheet(
       context,
-      character: block.character,
-      skip: block.skip,
-      onChanged: (skip) => setState(() {
-        block.skip = skip;
-        _dirty = true;
-      }),
+      character: character,
+      skip: _skipByCharacter[character] ?? const [],
+      onChanged: (skip) async {
+        setState(() => _skipByCharacter[character] = skip);
+        if (!await RunSkips.save(_skipByCharacter, character)) {
+          _snack('단계 설정을 서버에 저장하지 못했습니다. 네트워크 확인 후 다시 바꿔주세요.');
+        }
+      },
     );
   }
 
@@ -520,9 +522,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       ],
                     ),
                   ),
-                  if (block.skip.isNotEmpty) ...[
+                  if ((_skipByCharacter[block.character] ?? const []).isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    Text('꺼짐: ${runStepLabels(block.skip).join(', ')}', style: const TextStyle(fontSize: 12, color: Colors.deepOrange)),
+                    Text('꺼짐: ${runStepLabels(_skipByCharacter[block.character]!).join(', ')}', style: const TextStyle(fontSize: 12, color: Colors.deepOrange)),
                   ],
                 ],
                 if (block.type == ScheduleBlock.wait) ...[

@@ -8,7 +8,6 @@ import 'package:weeing_app/screens/schedule/models/schedule_plan.dart';
 /// 로그인(캐릭1)? - [사이클(캐릭1) - 로그아웃 - 로그인(캐릭2) - 사이클(캐릭2)] - 로그아웃? + 단계 사이 대기(50%, 5~30분).
 void main() {
   const builds = {'A': ['Adele_1', 'Adele_2'], 'B': ['Lete_2'], 'C': ['Zero_3']};
-  const skips = {'A': ['doping'], 'B': <String>[]};
 
   List<ScheduleBlock> withoutWaits(SchedulePlan p) => p.blocks.where((b) => b.type != ScheduleBlock.wait).toList();
 
@@ -16,7 +15,7 @@ void main() {
     final sawBuildsOfA = <String>{};
     var sawLeadingLogin = false, sawNoLeadingLogin = false, sawTrailingLogout = false, sawNoTrailingLogout = false, sawWait = false;
     for (var seed = 0; seed < 300; seed++) {
-      final plan = generateRandomPlan(start: '09:00', characters: ['A', 'B', 'C'], builds: builds, skips: skips, random: Random(seed));
+      final plan = generateRandomPlan(start: '09:00', characters: ['A', 'B', 'C'], builds: builds, random: Random(seed));
       expect(plan.start, '09:00');
       final core = withoutWaits(plan);
 
@@ -47,11 +46,10 @@ void main() {
         expect(rest.single.type, ScheduleBlock.logout);
       }
 
-      // 사이클 블록은 빌드·끈 단계를 그대로 받고 기본 10 사이클
+      // 사이클 블록은 빌드를 그대로 받고 기본 10 사이클
       for (final c in [c1, c2]) {
         expect(builds[c.character], contains(c.build), reason: '그 캐릭터에 걸린 빌드 중 하나');
         if (c.character == 'A') sawBuildsOfA.add(c.build);
-        expect(c.skip, skips[c.character] ?? <String>[]);
         expect(c.cycles, 10);
       }
 

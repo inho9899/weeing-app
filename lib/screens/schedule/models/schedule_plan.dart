@@ -3,7 +3,7 @@ library;
 
 import 'dart:math';
 
-/// 블록 하나. 로그인(계정) → 사이클(캐릭터·빌드·사이클 수·끈 단계) → 로그아웃 순으로 쌓고, 사이에 대기(N분 또는 HH:MM 까지)를 둘 수 있다.
+/// 블록 하나. 로그인(계정) → 사이클(캐릭터·빌드·사이클 수) → 로그아웃 순으로 쌓고, 사이에 대기(N분 또는 HH:MM 까지)를 둘 수 있다.
 class ScheduleBlock {
   static const login = 'login';
   static const cycle = 'cycle';
@@ -15,7 +15,6 @@ class ScheduleBlock {
   String character; // cycle: 캐릭터명 (빌드 매핑의 키)
   String build; // cycle: 빌드명 (mainAction start 에 그대로 간다)
   int cycles; // cycle: 사이클 수 (statusChecker cycle/set)
-  List<String> skip; // cycle: 끈 준비·정리 단계 키 (run_options_sheet 의 runStepGroups)
   int minutes; // wait: 기다릴 분 (until 이 비어 있을 때)
   String until; // wait: 오늘 이 시각까지 "HH:MM". 비어 있으면 minutes 로 기다린다
 
@@ -25,10 +24,9 @@ class ScheduleBlock {
     this.character = '',
     this.build = '',
     this.cycles = 10,
-    List<String>? skip,
     this.minutes = 30,
     this.until = '',
-  }) : skip = skip ?? [];
+  });
 
   factory ScheduleBlock.fromJson(Map<String, dynamic> json) => ScheduleBlock(
         type: (json['type'] ?? '').toString(),
@@ -36,7 +34,6 @@ class ScheduleBlock {
         character: (json['character'] ?? '').toString(),
         build: (json['build'] ?? '').toString(),
         cycles: (json['cycles'] as num?)?.toInt() ?? 10,
-        skip: (json['skip'] as List?)?.map((e) => e.toString()).toList() ?? [],
         minutes: (json['minutes'] as num?)?.toInt() ?? 30,
         until: (json['until'] ?? '').toString(),
       );
@@ -48,7 +45,6 @@ class ScheduleBlock {
             'character': character,
             'build': build,
             'cycles': cycles,
-            'skip': skip,
           },
         wait => until.isNotEmpty ? {'type': type, 'until': until} : {'type': type, 'minutes': minutes},
         _ => {'type': type},
@@ -140,7 +136,6 @@ SchedulePlan generateRandomPlan({
   required String start,
   required List<String> characters,
   required Map<String, List<String>> builds,
-  Map<String, List<String>> skips = const {},
   int cycles = 10,
   Random? random,
 }) {
@@ -161,7 +156,6 @@ SchedulePlan generateRandomPlan({
         character: c,
         build: buildOf(c),
         cycles: cycles,
-        skip: List<String>.from(skips[c] ?? const []),
       );
 
   final steps = <ScheduleBlock>[
