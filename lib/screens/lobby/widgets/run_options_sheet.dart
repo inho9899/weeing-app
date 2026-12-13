@@ -77,14 +77,18 @@ const _invertedSteps = {'keymap_cache', 'doping_high_exp', 'doping_exp_coupon', 
 Map<String, String> _groupSteps(({String name, bool toggle, List<({String title, Map<String, String> steps})> sections}) g) =>
     {for (final s in g.sections) ...s.steps};
 
-/// [skip] 에 든 단계의 이름 — 스케줄 블록에 "꺼짐: …" 으로 보여줄 때 쓴다.
-/// 뒤집힌 항목은 skip 에 있으면 오히려 켜진 것이라 "켜짐" 을 붙여 보여준다
-/// (기본값인 꺼짐 상태는 평소 상태라 굳이 보여주지 않는다).
-List<String> runStepLabels(List<String> skip) => [
+/// [skip] 기준으로 기본값과 다른 단계만 (이름, 켜짐 여부) 로 — 스케줄 블록에 칩으로 보여줄 때 쓴다.
+/// 뒤집힌 항목은 skip 에 있으면 켜짐, 나머지는 skip 에 있으면 꺼짐.
+/// 기본값(평소 상태)인 항목은 칩에서 뺀다 — 켜진 것·꺼진 것을 칩 색으로 바로 구분한다.
+bool _isStepOn(String key, List<String> skip) =>
+    _invertedSteps.contains(key) ? skip.contains(key) : !skip.contains(key);
+
+List<({String label, bool on})> runStepChips(List<String> skip) => [
       for (final g in runStepGroups)
         for (final e in _groupSteps(g).entries)
-          if (skip.contains(e.key))
-            _invertedSteps.contains(e.key) ? '${e.value} 켜짐' : e.value,
+          // 기본값과 다른 것만: 기본은 뒤집힌 항목 OFF, 나머지 ON
+          if (_isStepOn(e.key, skip) == _invertedSteps.contains(e.key))
+            (label: e.value, on: _isStepOn(e.key, skip)),
     ];
 
 /// [character] 의 준비·정리 단계 설정. 바꿀 때마다 끈 단계 목록을 [onChanged] 로 넘긴다
