@@ -17,6 +17,8 @@ const runStepGroups = <String, Map<String, String>>{
     'doping_exp_coupon': '경험치 50% 쿠폰 자동구매',
     'artifact': '아티팩트 연장',
     'union_wealth': '유니온의 부',
+    // 뒤집힌 항목이라 기본 꺼짐 — 솔 에르다(코어 강화 재료)를 다 부스터로 바꿔 버린다 (건의 #85)
+    'hexa_booster': 'HEXA 부스터 변환',
   },
   'running': {
     // 사냥 중 미니맵에 다른 사람이 보이면 채널을 옮긴다 (mainAction run_loop)
@@ -40,7 +42,8 @@ const runStepGroups = <String, Map<String, String>>{
 /// skip 에 들어 있을 때 "켜짐" 인 항목. 봇 키 의미는 그대로 두고 앱 스위치만 뒤집는다
 /// (keymap_cache 가 skip 에 있으면 봇이 키세팅을 새로 읽음 = "새로 읽기" ON).
 /// doping_high_exp·doping_exp_coupon 은 skip 에 있으면 봇이 산다 — 기본(꺼짐)으로 모든 캐릭터가 사지 않게 뒤집었다.
-const _invertedSteps = {'keymap_cache', 'doping_high_exp', 'doping_exp_coupon'};
+/// hexa_booster 는 skip 에 있으면 봇이 솔 에르다를 바꾼다 — 기본(꺼짐)으로 모든 캐릭터가 바꾸지 않게 뒤집었다.
+const _invertedSteps = {'keymap_cache', 'doping_high_exp', 'doping_exp_coupon', 'hexa_booster'};
 
 /// 그룹 전체 OFF 스위치를 다는 그룹
 const _groupToggleGroups = {'preprocess', 'postprocess'};
