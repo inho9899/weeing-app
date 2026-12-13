@@ -524,7 +524,25 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ),
                   if ((_skipByCharacter[block.character] ?? const []).isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    Text('꺼짐: ${runStepLabels(_skipByCharacter[block.character]!).join(', ')}', style: const TextStyle(fontSize: 12, color: Colors.deepOrange)),
+                    // 기본값과 다른 단계만 칩으로 — 켜짐은 초록, 꺼짐은 주황. 꺼짐/켜짐 섞인 한 줄 라벨의 혼동을 없앤다
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final c in runStepChips(_skipByCharacter[block.character]!))
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: c.on ? const Color(0xFFE6F4EA) : const Color(0xFFFBE9E7),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${c.label} ${c.on ? '켜짐' : '꺼짐'}',
+                              style: TextStyle(fontSize: 11, color: c.on ? const Color(0xFF2E7D32) : Colors.deepOrange),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
                 ],
                 if (block.type == ScheduleBlock.wait) ...[
