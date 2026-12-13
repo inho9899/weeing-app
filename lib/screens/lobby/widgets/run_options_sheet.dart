@@ -12,6 +12,9 @@ const runStepGroups = <String, Map<String, String>>{
     'arcane_quest': '일퀘 (아케인리버)',
     'daily_quest': '일퀘 (그란디스)',
     'doping': '재획비 자동구매',
+    // 고농축·쿠폰은 뒤집힌 항목이라 기본 꺼짐 — 켜면 skip 에 들어가고 봇이 그때만 산다 (건의 #84)
+    'doping_high_exp': '고농축 경험 비약 자동구매',
+    'doping_exp_coupon': '경험치 50% 쿠폰 자동구매',
     'artifact': '아티팩트 연장',
     'union_wealth': '유니온의 부',
   },
@@ -36,7 +39,8 @@ const runStepGroups = <String, Map<String, String>>{
 
 /// skip 에 들어 있을 때 "켜짐" 인 항목. 봇 키 의미는 그대로 두고 앱 스위치만 뒤집는다
 /// (keymap_cache 가 skip 에 있으면 봇이 키세팅을 새로 읽음 = "새로 읽기" ON).
-const _invertedSteps = {'keymap_cache'};
+/// doping_high_exp·doping_exp_coupon 은 skip 에 있으면 봇이 산다 — 기본(꺼짐)으로 모든 캐릭터가 사지 않게 뒤집었다.
+const _invertedSteps = {'keymap_cache', 'doping_high_exp', 'doping_exp_coupon'};
 
 /// 그룹 전체 OFF 스위치를 다는 그룹
 const _groupToggleGroups = {'preprocess', 'postprocess'};
