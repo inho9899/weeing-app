@@ -78,6 +78,10 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   // 앱이 백그라운드(paused)인 동안 true. 데이터를 아끼려고 그동안은 세션을 닫아 두고
   // 아무 데서도 새로 열지 않는다 (_connectWebRTC 가 막는다).
   bool _paused = false;
+  // 영상 전송 on/off (건의 #102). 기본 ON. off 면 세션을 닫고 _paused 처럼
+  // _connectWebRTC 입구에서 새로 여는 걸 막는다 (점검기·재접속이 바로 다시 붙는 걸 차단).
+  // 키보드·버튼 입력은 HTTP 폴백이라 영상을 꺼도 되고, 트랙패드 탭 이동만 영상 좌표가 없어 못 쓴다.
+  bool _streamEnabled = true;
 
   // ===== API Service =====
   late final LobbyApiService _api;
@@ -281,6 +285,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   /// 초기화 완료)의 접속과 겹쳐 receiver join 이 수백 ms 간격으로 두 번 나갔고,
   /// 스트리머는 그 연속 인계에서 멈췄다.
   void _resumeWebRTC() {
+    if (!_streamEnabled) return; // 영상 끈 상태면 복귀해도 안 붙는다 (건의 #102)
     // 렌더러 초기화가 아직이면 끝날 때 initState 가 붙는다. 초기화가 백그라운드 동안
     // 끝났으면 그때 _connectWebRTC 가 막혔으므로 아래에서 붙는다.
     if (_renderer.textureId == null) return;
@@ -309,6 +314,25 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
     _retryCount = 0; // 복귀 접속은 실패해서 다시 붙는 게 아니다 — 백오프 처음부터
     unawaited(_closeSession());
     debugPrint('WebRTC: app paused, session closed');
+  }
+
+  /// 영상 on/off 토글 (건의 #102). off 면 세션을 닫고, 점검기·재접속 타이머가
+  /// 바로 다시 붙는 건 _streamEnabled 가 _connectWebRTC 입구에서 막는다
+  /// (_closeSession 이 점검기를 끄고, _session++ 로 남은 콜백도 무시된다).
+  void _toggleStream() {
+    setState(() => _streamEnabled = !_streamEnabled);
+    if (_streamEnabled) {
+      _retryCount = 0;
+      _connectWebRTC();
+    } else {
+      _session++; // 닫는 세션의 남은 콜백은 전부 무시된다
+      _reconnectTimer?.cancel();
+      _reconnectTimer = null;
+      _retryCount = 0;
+      unawaited(_closeSession());
+      _setWebRTCStatus('영상 끔'); // OFF 동안 "재연결 중" 안 뜨게
+      debugPrint('WebRTC: stream disabled by user');
+    }
   }
 
   @override
@@ -348,6 +372,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   /// 재접속 타이머, 앱 복귀). 이전 세션(ws + pc + 데이터 채널)을 다 닫고 연다.
   Future<void> _connectWebRTC() async {
     if (_paused) return; // 백그라운드 동안은 열지 않는다 — 복귀하면 _resumeWebRTC 가 연다
+    if (!_streamEnabled) return; // 영상 끔 상태면 열지 않는다 (건의 #102)
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     final gen = ++_session;
@@ -1286,48 +1311,74 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   // UI
   // =========================================================
 
+  /// 영상 전송 on/off 버튼 (건의 #102). off 면 영상을 끊어 데이터를 아낀다.
+  Widget _buildStreamToggleButton() {
+    return GestureDetector(
+      onTap: _toggleStream,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: _streamEnabled ? Colors.deepPurpleAccent : Colors.grey,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          _streamEnabled ? Icons.videocam : Icons.videocam_off,
+          color: Colors.white,
+          size: 30,
+        ),
+      ),
+    );
+  }
+
   Widget _buildToggleButton() {
     return Align(
       alignment: Alignment.centerRight,
-      child: GestureDetector(
-        onTap: () {
-          setState(() {
-            _inputMode = _InputMode.values[(_inputMode.index + 1) % _InputMode.values.length];
-            _streamScale = 1.0;
-            _streamOffset = Offset.zero;
-          });
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildStreamToggleButton(),
+          const SizedBox(width: 12),
+          GestureDetector(
+            onTap: () {
+              setState(() {
+                _inputMode = _InputMode.values[(_inputMode.index + 1) % _InputMode.values.length];
+                _streamScale = 1.0;
+                _streamOffset = Offset.zero;
+              });
 
-          if (_inputMode == _InputMode.normal) {
-            _initialStatusFetched = false;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (_cycleCtrl.hasClients) {
-                _cycleCtrl.jumpToItem(_cycle);
+              if (_inputMode == _InputMode.normal) {
+                _initialStatusFetched = false;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (_cycleCtrl.hasClients) {
+                    _cycleCtrl.jumpToItem(_cycle);
+                  }
+                  if (_hourCtrl.hasClients) {
+                    _hourCtrl.jumpToItem(_startHour);
+                  }
+                  if (_minCtrl.hasClients) {
+                    _minCtrl.jumpToItem(_startMinute);
+                  }
+                });
               }
-              if (_hourCtrl.hasClients) {
-                _hourCtrl.jumpToItem(_startHour);
-              }
-              if (_minCtrl.hasClients) {
-                _minCtrl.jumpToItem(_startMinute);
-              }
-            });
-          }
-        },
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: switch (_inputMode) {
-              _InputMode.normal => Colors.pinkAccent,
-              _InputMode.trackpad => Colors.blueAccent,
-              _InputMode.keyboard => Colors.teal,
             },
-            shape: BoxShape.circle,
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: switch (_inputMode) {
+                  _InputMode.normal => Colors.pinkAccent,
+                  _InputMode.trackpad => Colors.blueAccent,
+                  _InputMode.keyboard => Colors.teal,
+                },
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                _inputMode == _InputMode.keyboard ? Icons.keyboard : Icons.error_outline,
+                color: Colors.white,
+                size: 30,
+              ),
+            ),
           ),
-          child: Icon(
-            _inputMode == _InputMode.keyboard ? Icons.keyboard : Icons.error_outline,
-            color: Colors.white,
-            size: 30,
-          ),
-        ),
+        ],
       ),
     );
   }
