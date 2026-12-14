@@ -52,7 +52,8 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   final RTCVideoRenderer _renderer = RTCVideoRenderer();
   bool _webrtcConnected = false;
   bool _firstFrame = false;
-  String _webrtcStatus = '연결 중';
+  // 기본이 영상 OFF 라 시작 상태 문구도 "영상 끔" 이다 (안 그러면 "연결 중" 이 떠 있다, 건의 #102)
+  String _webrtcStatus = '영상 끔';
   WebSocketChannel? _signalingChannel;
   StreamSubscription? _signalingSubscription;
   // 시그널링 메시지는 이 체인에 이어 붙여 하나씩 처리한다 — offer 를 처리하는
@@ -78,10 +79,11 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   // 앱이 백그라운드(paused)인 동안 true. 데이터를 아끼려고 그동안은 세션을 닫아 두고
   // 아무 데서도 새로 열지 않는다 (_connectWebRTC 가 막는다).
   bool _paused = false;
-  // 영상 전송 on/off (건의 #102). 기본 ON. off 면 세션을 닫고 _paused 처럼
-  // _connectWebRTC 입구에서 새로 여는 걸 막는다 (점검기·재접속이 바로 다시 붙는 걸 차단).
+  // 영상 전송 on/off (건의 #102). 웹 화면처럼 기본 OFF — 켜야 송출을 받는다.
+  // off 면 세션을 닫고 _paused 처럼 _connectWebRTC 입구에서 새로 여는 걸 막는다
+  // (점검기·재접속이 바로 다시 붙는 걸 차단).
   // 키보드·버튼 입력은 HTTP 폴백이라 영상을 꺼도 되고, 트랙패드 탭 이동만 영상 좌표가 없어 못 쓴다.
-  bool _streamEnabled = true;
+  bool _streamEnabled = false;
 
   // ===== API Service =====
   late final LobbyApiService _api;
@@ -1312,11 +1314,12 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   // =========================================================
 
   /// 영상 전송 on/off 버튼 (건의 #102). off 면 영상을 끊어 데이터를 아낀다.
+  /// 웹 화면처럼 우상단 헤더에 두므로 헤더 높이에 맞춰 작게 만든다.
   Widget _buildStreamToggleButton() {
     return GestureDetector(
       onTap: _toggleStream,
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: _streamEnabled ? Colors.deepPurpleAccent : Colors.grey,
           shape: BoxShape.circle,
@@ -1324,7 +1327,7 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
         child: Icon(
           _streamEnabled ? Icons.videocam : Icons.videocam_off,
           color: Colors.white,
-          size: 30,
+          size: 22,
         ),
       ),
     );
@@ -1336,8 +1339,6 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _buildStreamToggleButton(),
-          const SizedBox(width: 12),
           GestureDetector(
             onTap: () {
               setState(() {
@@ -1390,7 +1391,11 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LobbyHeader(hostText: _hostText, onInfoTap: _openInfoSheet),
+          LobbyHeader(
+            hostText: _hostText,
+            onInfoTap: _openInfoSheet,
+            trailing: _buildStreamToggleButton(),
+          ),
           const SizedBox(height: 8),
           LobbyWebRTCView(
             renderer: _renderer,
@@ -1455,7 +1460,11 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LobbyHeader(hostText: _hostText, onInfoTap: _openInfoSheet),
+          LobbyHeader(
+            hostText: _hostText,
+            onInfoTap: _openInfoSheet,
+            trailing: _buildStreamToggleButton(),
+          ),
           const SizedBox(height: 8),
           _buildTouchableStreamView(),
           const SizedBox(height: 16),
@@ -1485,7 +1494,11 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LobbyHeader(hostText: _hostText, onInfoTap: _openInfoSheet),
+          LobbyHeader(
+            hostText: _hostText,
+            onInfoTap: _openInfoSheet,
+            trailing: _buildStreamToggleButton(),
+          ),
           const SizedBox(height: 8),
           _buildTouchableStreamView(),
           const SizedBox(height: 12),
