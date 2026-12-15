@@ -4,7 +4,7 @@ import 'package:weeing_app/screens/lobby/services/remote_input.dart';
 
 /// 키보드 모드 — PC 자판 배치 그대로 (건의 #13, 시안 A).
 ///
-/// 키를 누르면 PC 에 누름 → 뗌을 보낸다 (트랙패드와 같은 [RemoteInput] 경로).
+/// 키에 손가락을 대면 PC 에 누름, 떼면 뗌을 보낸다 (트랙패드와 같은 [RemoteInput] 경로). 일반 키는 한 번에 하나만.
 /// Ctrl·Shift·Alt 는 한 번 누르면 켜져 있다가 다음 키와 함께 나간다 — Alt 를 켜고 F4 를 누르면 창 닫기.
 /// 방향키는 칸 너비를 고정해, 화면이 좁아도 ↑ 아래 ← ↓ → 모양이 깨지지 않게 한다.
 class KeyboardMode extends StatefulWidget {
@@ -29,33 +29,54 @@ class _KeyboardModeState extends State<KeyboardMode> {
   // 켜 둔 Ctrl·Shift·Alt. PC 에는 아직 안 보냈고, 다음 키를 누를 때 같이 나간다
   final Set<String> _mods = {};
 
-  // 키 하나의 누름~뗌이 끝난 뒤에 다음 키가 나가게 줄 세운다. 겹치면 Ctrl+C 바로 뒤의 a 가 Ctrl+A 가 될 수 있다
+  // 누름·뗌을 보낸 순서대로 나가게 줄 세운다. 겹치면 뗌이 누름보다 먼저 가거나 Ctrl+C 바로 뒤의 a 가 Ctrl+A 가 될 수 있다
   Future<void> _queue = Future.value();
+
+  // 지금 누르고 있는 일반 키와 같이 누른 조합키. 멀티입력은 없게 — 하나를 떼기 전엔 다른 키를 안 받는다 (건의 #45 관리자 지시)
+  String? _held;
+  List<String> _heldMods = const [];
 
   bool _isMod(String name) => name == 'left_ctrl' || name == 'left_shift' || name == 'left_alt';
 
-  void _tap(String name) {
-    if (_isMod(name)) {
-      setState(() => _mods.contains(name) ? _mods.remove(name) : _mods.add(name));
-      return;
-    }
-    final mods = _mods.toList();
-    setState(_mods.clear);
-    _queue = _queue.then((_) => _send(mods, name));
+  void _toggleMod(String name) {
+    setState(() => _mods.contains(name) ? _mods.remove(name) : _mods.add(name));
   }
 
-  /// 조합키를 먼저 누르고, 키를 잠깐 눌렀다 떼고, 조합키를 거꾸로 뗀다.
-  /// 누름과 뗌 사이를 50ms 띄운다 — 바로 떼면 게임이 너무 짧은 입력을 놓칠 수 있다.
-  Future<void> _send(List<String> mods, String name) async {
-    for (final m in mods) {
-      await widget.input.pressKey(m);
-    }
-    await widget.input.pressKey(name);
-    await Future.delayed(const Duration(milliseconds: 50));
-    await widget.input.releaseKey(name);
-    for (final m in mods.reversed) {
-      await widget.input.releaseKey(m);
-    }
+  /// 손가락을 댄 순간 누름만 보낸다. 떼는 건 손가락을 뗄 때 — 앱이 시간을 재지 않아 누른 만큼 눌린다 (건의 #45 관리자 지시).
+  void _down(String name) {
+    if (_held != null) return;
+    final mods = _mods.toList();
+    _held = name;
+    _heldMods = mods;
+    setState(_mods.clear);
+    _queue = _queue.then((_) async {
+      for (final m in mods) {
+        await widget.input.pressKey(m);
+      }
+      await widget.input.pressKey(name);
+    });
+  }
+
+  /// 손가락을 떼거나(밖으로 밀려나 취소돼도) 키를 떼고, 조합키를 거꾸로 뗀다.
+  void _up(String name) {
+    if (_held != name) return;
+    final mods = _heldMods;
+    _held = null;
+    _heldMods = const [];
+    _queue = _queue.then((_) async {
+      await widget.input.releaseKey(name);
+      for (final m in mods.reversed) {
+        await widget.input.releaseKey(m);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    // 누른 채로 키보드 화면이 닫히면 PC 에 키가 눌린 채 남지 않게 뗀다
+    final held = _held;
+    if (held != null) _up(held);
+    super.dispose();
   }
 
   List<_Key> _chars(String s) {
@@ -82,7 +103,11 @@ class _KeyboardModeState extends State<KeyboardMode> {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(6),
-        onTap: () => _tap(k.name),
+        // 조합키는 탭으로 켜고 끈다. 일반 키는 댈 때 누름, 뗄 때 뗌
+        onTap: _isMod(k.name) ? () => _toggleMod(k.name) : null,
+        onTapDown: _isMod(k.name) ? null : (_) => _down(k.name),
+        onTapUp: _isMod(k.name) ? null : (_) => _up(k.name),
+        onTapCancel: _isMod(k.name) ? null : () => _up(k.name),
         child: SizedBox(
           height: height,
           child: Center(
