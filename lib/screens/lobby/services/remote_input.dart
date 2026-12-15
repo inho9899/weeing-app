@@ -172,6 +172,14 @@ class RemoteInput {
     }
   }
 
+  /// 누름 → delay(ms) → 뗌을 inputHandler 에 한 번에 보낸다. 누르는 시간을 PC 가 직접 재서
+  /// 누름·뗌을 따로 보낼 때처럼 전달 지연만큼 키가 더 눌리지 않는다 (건의 #45 관리자 지시).
+  /// input 채널(streamer)에는 이 메시지가 없어 항상 HTTP 로 보낸다.
+  Future<void> pressKeyWithDelay(String keyName, int delay) async {
+    if (_disposed) return;
+    await _httpCall('inputHandler/press_key_with_delay', {'key_name': keyName, 'delay': delay});
+  }
+
   Future<void> releaseAll() async {
     if (_disposed) return;
     if (!_send({'t': 'releaseAll'})) {
