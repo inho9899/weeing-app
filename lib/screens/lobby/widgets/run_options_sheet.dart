@@ -47,7 +47,7 @@ const runStepGroups = <({String name, bool toggle, List<({String title, Map<Stri
     name: '끝나고 정리',
     toggle: true,
     sections: [
-      (title: '', steps: {'union_coin': '유니온 코인', 'daily_gift': '데일리 기프트', 'event_daily': '이벤트 데일리'}),
+      (title: '', steps: {'union_coin': '유니온 코인', 'daily_gift': '데일리 기프트'}),
     ],
   ),
   (
