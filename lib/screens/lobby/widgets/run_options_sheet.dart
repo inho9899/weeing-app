@@ -26,7 +26,6 @@ const runStepGroups = <({String name, bool toggle, List<({String title, Map<Stri
           // 다른 항목과 ON/OFF 감각을 맞추려고 앱에서만 뒤집어 보여준다 (_invertedSteps)
           'keymap_cache': '키세팅 새로 읽기',
           'luna_petite': '루나 쁘띠 펫 확인',
-          'artifact': '아티팩트 연장',
           'union_wealth': '유니온의 부',
           // 뒤집힌 항목이라 기본 꺼짐 — 솔 에르다(코어 강화 재료)를 다 부스터로 바꿔 버린다 (건의 #85)
           'hexa_booster': 'HEXA 부스터 변환',
