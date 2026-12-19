@@ -25,6 +25,8 @@ const runStepGroups = <({String name, bool toggle, List<({String title, Map<Stri
           // 봇은 skip 에 이 키가 있으면 저장값 대신 키세팅 창을 열어 다시 읽는다.
           // 다른 항목과 ON/OFF 감각을 맞추려고 앱에서만 뒤집어 보여준다 (_invertedSteps)
           'keymap_cache': '키세팅 새로 읽기',
+          // 최대화돼 있으면 봇이 − 를 눌러 최소화한다 (건의 #87)
+          'minimap': '미니맵 최소화',
           'luna_petite': '루나 쁘띠 펫 확인',
           'union_wealth': '유니온의 부',
           // 뒤집힌 항목이라 기본 꺼짐 — 솔 에르다(코어 강화 재료)를 다 부스터로 바꿔 버린다 (건의 #85)
