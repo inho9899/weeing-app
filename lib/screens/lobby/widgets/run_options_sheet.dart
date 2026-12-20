@@ -305,8 +305,8 @@ class _RunOptionsSheetState extends State<_RunOptionsSheet> {
                           FilterChip(
                             label: Text(e.value),
                             selected: _isOn(e.key),
-                            // 그룹 전체 OFF 면 칩은 회색으로 막는다
-                            onSelected: g.toggle && !groupOn ? null : (on) => _toggle(e.key, on),
+                            // 그룹 전체 OFF 여도 막지 않는다 — 다 끈 상태에서 하나만 골라 켤 수 있게 (건의 #144)
+                            onSelected: (on) => _toggle(e.key, on),
                           ),
                       ],
                     ),
