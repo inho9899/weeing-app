@@ -5,6 +5,9 @@ class LobbyWebRTCView extends StatelessWidget {
   final RTCVideoRenderer renderer;
   final bool connected;
 
+  /// 영상 켬/끔 토글 값. 끔이면 로딩 표시 없이 상태 글자만 보여준다.
+  final bool streamEnabled;
+
   /// 영상의 가로:세로. 칸을 영상과 같은 비율로 잡아야 Cover 로 채워도 잘리지 않는다.
   final double aspectRatio;
 
@@ -17,6 +20,7 @@ class LobbyWebRTCView extends StatelessWidget {
     super.key,
     required this.renderer,
     required this.connected,
+    required this.streamEnabled,
     required this.aspectRatio,
     this.status = '',
     required this.scale,
@@ -51,11 +55,14 @@ class LobbyWebRTCView extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        valueColor: AlwaysStoppedAnimation(Colors.white),
-                      ),
-                      const SizedBox(height: 12),
+                      // 영상 끔은 기다리는 상태가 아니라서 로딩 표시를 안 돌린다 (건의 #142)
+                      if (streamEnabled) ...[
+                        const CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          valueColor: AlwaysStoppedAnimation(Colors.white),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       Text(
                         status.isEmpty ? 'WebRTC 연결 중...' : status,
                         textAlign: TextAlign.center,
