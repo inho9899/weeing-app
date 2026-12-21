@@ -31,6 +31,8 @@ const runStepGroups = <({String name, bool toggle, List<({String title, Map<Stri
           'union_wealth': '유니온의 부',
           // 뒤집힌 항목이라 기본 꺼짐 — 솔 에르다(코어 강화 재료)를 다 부스터로 바꿔 버린다 (건의 #85)
           'hexa_booster': 'HEXA 부스터 변환',
+          // 뒤집힌 항목이라 기본 꺼짐 — 동력석을 받고 수련을 시작한다. 이 키를 모르는 옛 봇은 그냥 무시한다 (건의 #136)
+          'limit_training': '한계수련',
         },
       ),
     ],
@@ -73,7 +75,8 @@ const runStepGroups = <({String name, bool toggle, List<({String title, Map<Stri
 /// (keymap_cache 가 skip 에 있으면 봇이 키세팅을 새로 읽음 = "새로 읽기" ON).
 /// doping_high_exp·doping_exp_coupon 은 skip 에 있으면 봇이 산다 — 기본(꺼짐)으로 모든 캐릭터가 사지 않게 뒤집었다.
 /// hexa_booster 는 skip 에 있으면 봇이 솔 에르다를 바꾼다 — 기본(꺼짐)으로 모든 캐릭터가 바꾸지 않게 뒤집었다.
-const _invertedSteps = {'keymap_cache', 'doping_high_exp', 'doping_exp_coupon', 'hexa_booster'};
+/// limit_training 은 skip 에 있으면 봇이 한계수련을 한다 — 기본(꺼짐)으로 두려고 뒤집었다.
+const _invertedSteps = {'keymap_cache', 'doping_high_exp', 'doping_exp_coupon', 'hexa_booster', 'limit_training'};
 
 Map<String, String> _groupSteps(({String name, bool toggle, List<({String title, Map<String, String> steps})> sections}) g) =>
     {for (final s in g.sections) ...s.steps};
