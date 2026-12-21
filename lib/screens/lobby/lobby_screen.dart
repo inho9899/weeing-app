@@ -100,6 +100,8 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
   String _runningCharacter = '';
   // Start 버튼 테두리 색 — 1초 폴링에서 mainAction·intrAction 상태로 정한다 (건의 #74)
   LobbyRunState _runState = LobbyRunState.off;
+  // 시작 시각을 기다리는 예약의 시각("08:00"). 예약이 없거나 옛 mainAction 이면 null (건의 #88)
+  String? _reservedTime;
 
   // 캐릭터명 : 빌드 목록 매핑 (config 화면에서 저장, cloudflare 가 SoT).
   // 이 기기(macros)에 있는 캐릭터로만 좁혀서 사용한다. 한 캐릭터에 빌드(사냥터)가 여럿일 수 있어
@@ -956,6 +958,8 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
         _runningCharacter = '';
       }
       _runState = _runStateOf(weeingStatus, intrRunning, runningBuild != null);
+      final reserved = weeingStatus?['reserved_time'];
+      _reservedTime = reserved is String ? reserved : null;
       _resolveCurrentCharacter();
     });
 
@@ -1014,6 +1018,57 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
       content: Text(ok ? '시작 전달됨: $label / $when' : '시작 전달 실패: $label'),
     ));
     _fetchCycleAndBuild();
+  }
+
+  /// 기다리던 예약을 취소하고, 지금 고른 빌드·시각으로 다시 예약한다 (건의 #88).
+  /// 시각 휠은 1분마다 지금 시각으로 돌아가서, 시각을 안 고르고 누르면 바로 시작된다 — 무엇으로 바뀌는지 먼저 보여준다.
+  Future<void> _handleChangeReserve() async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (_currentMap.isEmpty) {
+      messenger.showSnackBar(const SnackBar(content: Text('바꿀 빌드를 먼저 골라주세요')));
+      return;
+    }
+    // 확인 창이 떠 있는 동안 1분 동기화·폴링이 바꿀 수 있어 누른 순간 값을 잡아 둔다
+    final build = _currentMap, character = _selectedCharacter, skip = _currentSkip;
+    final reserved = _reservedTime ?? '기존';
+    final label = _currentChoice.isNotEmpty ? _currentChoice : _currentMap;
+    final hour = _startHour, minute = _startMinute;
+    final now = DateTime.now();
+    // PC 는 '같은 시, 그 분 이후'면 바로 시작한다
+    final when = hour == now.hour && minute <= now.minute
+        ? '바로 시작'
+        : '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')} 예약';
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('예약 변경'),
+        content: Text('$reserved 예약을 취소하고 아래로 바꿉니다.\n$label / $when'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('닫기')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('변경')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    final String msg;
+    if (!await _api.cancelReserve()) {
+      msg = '예약 변경 실패 — 이미 시작됐거나 연결이 안 됩니다';
+    } else if (await _api.start(build, hour, minute, character: character, skip: skip)) {
+      msg = '예약 변경됨: $label / $when';
+    } else {
+      msg = '기존 예약은 취소됐지만 새 시작 전달 실패: $label';
+    }
+    messenger.showSnackBar(SnackBar(content: Text(msg)));
+    if (mounted) _fetchCycleAndBuild();
+  }
+
+  Future<void> _handleCancelReserve() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await _api.cancelReserve();
+    messenger.showSnackBar(SnackBar(
+      content: Text(ok ? '예약 취소됨' : '예약 취소 실패 — 이미 시작됐거나 연결이 안 됩니다'),
+    ));
+    if (mounted) _fetchCycleAndBuild();
   }
 
   Future<void> _handlePause() async {
@@ -1426,6 +1481,9 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
             onPause: _handlePause,
             onEscape: _handleEscape,
             runState: _runState,
+            reservedTime: _reservedTime,
+            onChangeReserve: _handleChangeReserve,
+            onCancelReserve: _handleCancelReserve,
             cycle: CycleControl(
               value: _cycle,
               controller: _cycleCtrl,

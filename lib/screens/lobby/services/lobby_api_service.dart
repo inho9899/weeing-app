@@ -112,6 +112,16 @@ class LobbyApiService {
     }
   }
 
+  /// 시작 시각을 기다리는 예약을 취소한다 (건의 #88). 시각이 이미 됐으면 PC 가 거절한다(false).
+  Future<bool> cancelReserve() async {
+    try {
+      final res = await Gateway.call(ip, 'mainAction/weeing/cancel_reserve', method: 'POST');
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> pause() async {
     try {
       final res = await Gateway.call(ip, 'mainAction/weeing/pause', method: 'POST');
@@ -150,7 +160,7 @@ class LobbyApiService {
   }
 
   /// 시작 대기·실행 여부와 마지막 시작 실패 이유. mainAction /weeing/status 의 resp
-  /// ({starting, running, last_error, ...}). 못 읽으면(옛 mainAction·네트워크) null.
+  /// ({starting, reserved_time, running, last_error, ...}). 못 읽으면(옛 mainAction·네트워크) null.
   Future<Map<String, dynamic>?> fetchWeeingStatus() async {
     try {
       final res = await Gateway.call(ip, 'mainAction/weeing/status', method: 'GET');

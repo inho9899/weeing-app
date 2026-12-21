@@ -72,6 +72,12 @@ class LobbyControls extends StatelessWidget {
   /// 버튼 아래 상태 글자로 보여줄 PC 상태 (테두리는 화면 전체에 LobbyRunStateBorder 로).
   final LobbyRunState runState;
 
+  /// 시작 시각을 기다리는 예약의 시각("08:00"). 있으면 Start·Escape 자리에 예약 변경·예약 취소를 띄운다 (건의 #88).
+  /// 예약이 없거나, 예약 취소를 모르는 옛 mainAction 이면 null — 버튼은 원래대로다.
+  final String? reservedTime;
+  final VoidCallback onChangeReserve;
+  final VoidCallback onCancelReserve;
+
   const LobbyControls({
     super.key,
     required this.builds,
@@ -80,6 +86,9 @@ class LobbyControls extends StatelessWidget {
     required this.onStart,
     required this.onPause,
     required this.onEscape,
+    required this.onChangeReserve,
+    required this.onCancelReserve,
+    this.reservedTime,
     required this.cycle,
     required this.startTime,
     this.itemLabels,
@@ -118,14 +127,18 @@ class LobbyControls extends StatelessWidget {
         // 상태 테두리는 버튼이 아니라 로비 화면 전체에 두른다 (LobbyRunStateBorder, 건의 #74 — 버튼만 돌면 잘 안 보임)
         Row(
           children: [
-            Expanded(child: _greyButton(label: 'Start', onTap: onStart)),
+            Expanded(
+              child: reservedTime == null
+                  ? _greyButton(label: 'Start', onTap: onStart)
+                  : _greyButton(label: '예약 변경', onTap: onChangeReserve),
+            ),
             const SizedBox(width: 12),
             Expanded(child: _greyButton(label: 'Pause', onTap: onPause)),
             const SizedBox(width: 12),
             Expanded(
               child: _greyButton(
-                label: 'Escape',
-                onTap: onEscape,
+                label: reservedTime == null ? 'Escape' : '예약 취소',
+                onTap: reservedTime == null ? onEscape : onCancelReserve,
                 color: const Color(0xFFB23B3B),   // 사냥을 끝내는 버튼이라 다른 둘과 구분한다
               ),
             ),
@@ -137,7 +150,7 @@ class LobbyControls extends StatelessWidget {
             Icon(Icons.circle, size: 10, color: runState.color),
             const SizedBox(width: 6),
             Text(
-              runState.label,
+              reservedTime == null ? runState.label : '${runState.label} $reservedTime',
               style: TextStyle(fontSize: 13, color: runState.color, fontWeight: FontWeight.w600),
             ),
           ],
