@@ -151,7 +151,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       return;
     }
     setState(() => _enabled = on);
-    _snack(on ? '스케줄을 켰다. 시작 시각이 지났으면 바로 돈다' : '스케줄을 껐다. 진행 중인 블록까지만 하고 멈춘다');
+    _snack(on
+        ? (_plan.startsTomorrow ? '스케줄을 켰다. 내일 ${_plan.start} 에 돈다' : '스케줄을 켰다. 시작 시각이 지났으면 바로 돈다')
+        : '스케줄을 껐다. 진행 중인 블록까지만 하고 멈춘다');
     _refreshStatus();
   }
 
@@ -167,6 +169,32 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       _plan.start = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
       _dirty = true;
     });
+  }
+
+  /// 시작 날짜 고르기 — 오늘·내일 둘뿐. 밤에 내일 아침 스케줄을 걸어 두려고 둔다.
+  Widget _startDatePicker() {
+    final now = DateTime.now();
+    final today = scheduleDateKey(now);
+    final tomorrowDay = DateTime(now.year, now.month, now.day + 1);
+    final tomorrow = scheduleDateKey(tomorrowDay);
+    return DropdownButtonHideUnderline(
+      child: DropdownButton<String>(
+        value: _plan.startsTomorrow ? tomorrow : today,
+        isDense: true,
+        style: const TextStyle(fontSize: 13, color: Color(0xFF1F1F1F), fontWeight: FontWeight.w600),
+        items: [
+          DropdownMenuItem(value: today, child: Text('${now.month}월 ${now.day}일 (오늘)')),
+          DropdownMenuItem(value: tomorrow, child: Text('${tomorrowDay.month}월 ${tomorrowDay.day}일 (내일)')),
+        ],
+        onChanged: (v) {
+          if (v == null) return;
+          setState(() {
+            _plan.startDate = v;
+            _dirty = true;
+          });
+        },
+      ),
+    );
   }
 
   void _addBlock(String type) {
@@ -193,7 +221,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         start: _plan.start,
         characters: characters,
         builds: _characterToBuilds,
-      );
+      )..startDate = _plan.startDate; // 고른 날짜(오늘·내일)는 시작 시각처럼 그대로 둔다
       _dirty = true;
     });
   }
@@ -357,6 +385,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text('첫 블록 시작', style: TextStyle(fontSize: 12, color: _dark)),
+                const SizedBox(height: 2),
+                _startDatePicker(),
                 const SizedBox(height: 2),
                 InkWell(
                   onTap: _pickStart,

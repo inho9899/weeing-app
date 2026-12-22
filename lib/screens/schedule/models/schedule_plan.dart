@@ -72,14 +72,25 @@ class ScheduleBlock {
   }
 }
 
+/// 'YYYY-MM-DD'. 프록시 start_date 와 같은 모양.
+String scheduleDateKey(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
 class SchedulePlan {
   String start; // 첫 블록 시작 시각 "HH:MM"
+  // 시작 날짜 "YYYY-MM-DD". 비었거나 지난 날짜면 오늘이다 — 프록시는 이 날짜 전엔 안 돌린다.
+  // 밤에 '내일 07:00' 을 걸어 두려고 둔다 (오늘·내일 둘만 고른다).
+  String startDate;
   final List<ScheduleBlock> blocks;
 
-  SchedulePlan({this.start = '09:00', List<ScheduleBlock>? blocks}) : blocks = blocks ?? [];
+  SchedulePlan({this.start = '09:00', this.startDate = '', List<ScheduleBlock>? blocks}) : blocks = blocks ?? [];
+
+  /// 시작 날짜가 오늘보다 뒤인가. 지난 날짜·빈 값은 오늘로 본다.
+  bool get startsTomorrow => startDate.isNotEmpty && startDate.compareTo(scheduleDateKey(DateTime.now())) > 0;
 
   factory SchedulePlan.fromJson(Map<String, dynamic> json) => SchedulePlan(
         start: (json['start'] ?? '09:00').toString(),
+        startDate: (json['start_date'] ?? '').toString(),
         blocks: ((json['blocks'] as List?) ?? [])
             .whereType<Map>()
             .map((e) => ScheduleBlock.fromJson(Map<String, dynamic>.from(e)))
@@ -88,6 +99,7 @@ class SchedulePlan {
 
   Map<String, dynamic> toJson() => {
         'start': start,
+        if (startDate.isNotEmpty) 'start_date': startDate,
         'blocks': blocks.map((b) => b.toJson()).toList(),
       };
 
@@ -210,6 +222,7 @@ class ScheduleStatus {
   final bool enabled;
   final bool running;
   final String start;
+  final String startDate; // "YYYY-MM-DD", 없으면 '' (오늘)
   final List<String> blocks; // 블록 라벨 ("로그인(메인)", "사이클(아델)", "로그아웃")
   final Map<String, dynamic> state;
 
@@ -218,6 +231,7 @@ class ScheduleStatus {
     required this.enabled,
     required this.running,
     required this.start,
+    this.startDate = '',
     required this.blocks,
     required this.state,
   });
@@ -227,6 +241,7 @@ class ScheduleStatus {
         enabled: json['enabled'] == true,
         running: json['running'] == true,
         start: (json['start'] ?? '09:00').toString(),
+        startDate: (json['start_date'] ?? '').toString(),
         blocks: ((json['blocks'] as List?) ?? []).map((e) => e.toString()).toList(),
         state: Map<String, dynamic>.from((json['state'] as Map?) ?? {}),
       );
@@ -257,7 +272,8 @@ class ScheduleStatus {
       return '스케줄 ON · ${s + 1}/${blocks.length} ${blocks[s]} 진행 중';
     }
     if (running) return '스케줄 ON · 진행 중';
-    return '스케줄 ON · $start 시작 대기 · 블록 ${blocks.length}개';
+    final tomorrow = startDate.isNotEmpty && startDate.compareTo(_today()) > 0;
+    return '스케줄 ON · ${tomorrow ? '내일 ' : ''}$start 시작 대기 · 블록 ${blocks.length}개';
   }
 
   String get detail {
