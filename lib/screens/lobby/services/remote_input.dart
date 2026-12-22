@@ -47,6 +47,9 @@ class RemoteInput {
   int _pendingDy = 0;
   int _idleTicks = 0;
   bool _disposed = false;
+  bool _holdMoves = false;
+  int _pendingWheel = 0;
+  bool _wheelBusy = false;
 
   int _pingSeq = 0;
   final Map<int, Completer<Duration>> _pendingPings = {};
@@ -106,6 +109,8 @@ class RemoteInput {
 
   void _flush() {
     if (_disposed) return;
+    // 드래그 누름이 HTTP 로 가는 중이면 이동을 쥐고 있는다 — 채널 이동이 먼저 닿으면 누르기 전에 커서만 가 버린다.
+    if (_holdMoves) return;
 
     if (_pendingDx == 0 && _pendingDy == 0) {
       if (++_idleTicks >= _idleTicksBeforeStop) {
@@ -146,6 +151,51 @@ class RemoteInput {
     }
     if (!_send(payload)) {
       await _httpCall('inputHandler/mouse/click', params);
+    }
+  }
+
+  /// 트랙패드 드래그 시작 — 버튼을 누른 채로 둔다 (건의 #152).
+  /// input 채널(streamer)에는 누름·뗌 메시지가 없어 HTTP 로 보낸다. 그동안 들어온 이동은 쥐고 있다가
+  /// 누름이 끝난 뒤 내보낸다. PC 의 inputHandler 가 아직 /mouse/down 이 없는 버전이면 false
+  /// (호출부가 예전처럼 우클릭으로 폴백한다).
+  Future<bool> mouseDown(String button) async {
+    if (_disposed) return false;
+    flushPending();
+    _holdMoves = true;
+    try {
+      return await _httpOk('inputHandler/mouse/down', {'click_mode': button});
+    } finally {
+      _holdMoves = false;
+      flushPending();
+    }
+  }
+
+  /// 트랙패드 드래그 끝 — 밀린 이동을 먼저 내보내고 뗀다.
+  Future<void> mouseUp(String button) async {
+    if (_disposed) return;
+    flushPending();
+    await _httpCall('inputHandler/mouse/up', {'click_mode': button});
+  }
+
+  /// 휠을 notches 칸 굴린다 (양수 위로, 음수 아래로).
+  /// /mouse/wheel 은 다 굴릴 때까지 돌아오지 않아서, 그동안 들어온 칸은 모았다가 다음 한 번에 보낸다.
+  void wheelBy(int notches) {
+    if (_disposed || notches == 0) return;
+    _pendingWheel += notches;
+    if (!_wheelBusy) unawaited(_drainWheel());
+  }
+
+  Future<void> _drainWheel() async {
+    _wheelBusy = true;
+    try {
+      while (_pendingWheel != 0 && !_disposed) {
+        final amount = _pendingWheel;
+        _pendingWheel = 0;
+        flushPending();
+        await _httpCall('inputHandler/mouse/wheel', {'amount': amount});
+      }
+    } finally {
+      _wheelBusy = false;
     }
   }
 
@@ -231,6 +281,16 @@ class RemoteInput {
       await Gateway.call(ip, api, method: 'POST', params: params);
     } catch (e) {
       debugPrint('RemoteInput: $api failed: $e');
+    }
+  }
+
+  Future<bool> _httpOk(String api, Map<String, dynamic>? params) async {
+    try {
+      final res = await Gateway.call(ip, api, method: 'POST', params: params);
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('RemoteInput: $api failed: $e');
+      return false;
     }
   }
 
