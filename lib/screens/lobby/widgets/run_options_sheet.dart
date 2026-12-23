@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// 캐릭터별로 끌 수 있는 준비·정리 단계, 사냥 중 채널 이동, 거짓말 탐지기 자동 풀이. 키는 봇(mainAction preprocess/run_loop/postprocess,
+/// 캐릭터별로 끌 수 있는 준비·정리 단계, 사냥 중 채널 이동·부스터 사용, 거짓말 탐지기 자동 풀이. 키는 봇(mainAction preprocess/run_loop/postprocess,
 /// intrAction 인터럽트)이 Start 의 skip 쿼리로 받는 이름이라 바꾸면 안 된다. 사냥터 입장은 항상 하므로 없다.
 /// 탐지기를 끄면 봇이 풀지 않고 멈춘다(사람이 풀고 재개).
 /// 시트에서는 그룹 → 묶음(title 이 비면 묶음 제목 없음) → 칩 순서로 보인다. toggle 그룹은 전체 OFF 스위치와 접기가 있다.
@@ -42,7 +42,9 @@ const runStepGroups = <({String name, bool toggle, List<({String title, Map<Stri
     toggle: false,
     sections: [
       // 사냥 중 미니맵에 다른 사람이 보이면 채널을 옮긴다 (mainAction run_loop)
-      (title: '', steps: {'channel': '다른 사람 보이면 채널 이동'}),
+      // 부스터 사용: 퀵슬롯 개수를 보고 HEXA 먼저, 없으면 VIP 를 2분+0~30초마다 쓴다 (mainAction use_booster).
+      // 끄면 skip 에 booster_use — 준비의 'HEXA 부스터 변환'(hexa_booster)과 따로다. intrAction 의 booster 인터럽트와 겹치지 않게 _use
+      (title: '', steps: {'channel': '다른 사람 보이면 채널 이동', 'booster_use': 'HEXA·VIP 부스터 사용'}),
     ],
   ),
   (
