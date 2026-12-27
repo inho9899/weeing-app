@@ -239,16 +239,20 @@ class LobbyApiService {
     return [];
   }
 
+  // 화면 전환과 AI 복구 1회를 기다린다. 스케줄러의 login/logout과 같은 제한(초).
+  static const _accountTimeout = 300;
+
   Future<void> login(String id, String pw) async {
     try {
       await Gateway.call(ip, 'subaction/weeing/login',
-          method: 'POST', params: {'id': id, 'pw': pw});
+          method: 'POST', params: {'id': id, 'pw': pw}, timeout: _accountTimeout);
     } catch (_) {}
   }
 
   Future<void> logout() async {
     try {
-      await Gateway.call(ip, 'subaction/weeing/logout', method: 'POST');
+      await Gateway.call(ip, 'subaction/weeing/logout',
+          method: 'POST', timeout: _accountTimeout);
     } catch (_) {}
   }
 
