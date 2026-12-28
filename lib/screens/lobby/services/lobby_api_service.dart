@@ -252,6 +252,23 @@ class LobbyApiService {
     } catch (_) {}
   }
 
+  /// 활성 창 정렬 성공 시 null, 실패 시 앱에 표시할 사유를 돌려준다.
+  Future<String?> alignWindowTopLeft() async {
+    try {
+      final res = await Gateway.call(ip, 'inputHandler/window/align_top_left', timeout: 5)
+          .timeout(const Duration(seconds: 8));
+      // 앱이 PC보다 먼저 업데이트되면 기존 inputHandler에는 이 경로가 없다.
+      if (res.statusCode == 404 || res.statusCode == 405) {
+        return '창 정렬을 지원하지 않는 PC입니다. inputHandler 업데이트가 필요합니다';
+      }
+      if (res.statusCode != 200) return '창 정렬 실패 (HTTP ${res.statusCode})';
+      if (Gateway.unwrap(res) == 0) return null;
+      return Gateway.message(res) ?? 'PC에서 창을 정렬하지 못했습니다';
+    } catch (_) {
+      return 'PC에서 창 정렬 결과를 받지 못했습니다';
+    }
+  }
+
   // ── inputHandler (입력 제어 on/off) ──
 
   /// 대상 PC 의 입력 제어가 켜져 있는지 조회한다 (inputHandler `/state`).
