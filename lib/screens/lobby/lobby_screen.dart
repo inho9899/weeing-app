@@ -1300,6 +1300,14 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _alignWindowTopLeft() async {
+    final error = await _api.alignWindowTopLeft();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(error ?? '활성 창을 좌상단에 정렬했습니다'),
+    ));
+  }
+
   void _openInfoSheet() {
     showModalBottomSheet(
       context: context,
@@ -1353,6 +1361,15 @@ class _LobbyScreenState extends State<LobbyScreen> with WidgetsBindingObserver {
                     onTap: () {
                       Navigator.of(ctx).pop();
                       _showLoginDialog();
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.north_west),
+                    title: const Text('창 좌상단 정렬'),
+                    subtitle: const Text('이 PC의 활성 창을 크기 그대로 왼쪽 위로 이동'),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      _alignWindowTopLeft();
                     },
                   ),
                   const SizedBox(height: 4),
